@@ -7,6 +7,7 @@
     var progress = DS.store.progress();
     var username = progress.username || '';
     var group = progress.group || '';
+    var year = progress.year || '';
     var selectedTitle = progress.selectedTitle || '';
     var titles = progress.unlockedTitles || [];
     var accuracy = progress.overallAccuracy || 0;
@@ -35,9 +36,12 @@
         '<input type="text" class="text-field" id="username-input" autocomplete="off" ' +
           'placeholder="Dein Name" value="' + ui.esc(username) + '">' +
 
-        '<label class="field-label mt-12" for="group-input">Gruppe / Kurs</label>' +
+        '<label class="field-label mt-12" for="group-input">Class</label>' +
         '<input type="text" class="text-field" id="group-input" autocomplete="off" ' +
-          'placeholder="z. B. Kurs A" value="' + ui.esc(group) + '">' +
+          'placeholder="z. B. B-22" value="' + ui.esc(group) + '">' +
+        '<label class="field-label mt-12" for="year-input">Year</label>' +
+        '<input type="text" class="text-field" id="year-input" autocomplete="off" ' +
+          'placeholder="z. B. 2026" value="' + ui.esc(year) + '">' +
 
         '<div class="card card--pad stats-card">' +
           '<div class="stats-head">' +
@@ -62,6 +66,7 @@
 
     var input = root.querySelector('#username-input');
     var groupInput = root.querySelector('#group-input');
+    var yearInput = root.querySelector('#year-input');
     var chosenTitle = selectedTitle;
     ui.$$('[data-title]', root).forEach(function (button) {
       button.addEventListener('click', function () {
@@ -77,7 +82,8 @@
       DS.store.updateProfile(
         input ? input.value.trim() : '',
         chosenTitle,
-        groupInput ? groupInput.value.trim() : ''
+        groupInput ? groupInput.value.trim() : '',
+        yearInput ? yearInput.value.trim() : ''
       );
       if (DS.sync) DS.sync.profileChanged();
       ui.toast('Profil gespeichert');

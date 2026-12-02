@@ -130,19 +130,23 @@
       '<div class="modal card identity-prompt" role="dialog" aria-modal="true" aria-label="Dein Profil">' +
         '<div class="tutorial-offer__icon">' + ui.icon('user', 32) + '</div>' +
         '<h2 class="tutorial-offer__title">Dein Profil</h2>' +
-        '<p class="identity-note">Spitzname und Gruppe werden zusammen mit deinem Fortschritt ' +
+        '<p class="identity-note">Spitzname, Class und Year werden zusammen mit deinem Fortschritt ' +
           'und deiner Nutzungszeit in der Kurs-Datenbank gespeichert.</p>' +
         '<label class="field-label" for="identity-name">Spitzname</label>' +
         '<input type="text" class="text-field" id="identity-name" autocomplete="nickname" ' +
           'placeholder="Dein Name" value="' + ui.esc(progress.username || '') + '">' +
-        '<label class="field-label mt-12" for="identity-group">Gruppe / Kurs (optional)</label>' +
+        '<label class="field-label mt-12" for="identity-group">Class (optional)</label>' +
         '<input type="text" class="text-field" id="identity-group" autocomplete="off" ' +
-          'placeholder="z. B. Kurs A" value="' + ui.esc(progress.group || '') + '">' +
+          'placeholder="z. B. B-22" value="' + ui.esc(progress.group || '') + '">' +
+        '<label class="field-label mt-12" for="identity-year">Year (optional)</label>' +
+        '<input type="text" class="text-field" id="identity-year" autocomplete="off" ' +
+          'placeholder="z. B. 2026" value="' + ui.esc(progress.year || '') + '">' +
         ui.primaryButton('LOSLEGEN', { action: 'identity-save', id: 'identity-save', disabled: !progress.username }) +
       '</div></div>';
 
     var nameInput = modal.querySelector('#identity-name');
     var groupInput = modal.querySelector('#identity-group');
+    var yearInput = modal.querySelector('#identity-year');
     var save = modal.querySelector('#identity-save');
 
     function updateSave() {
@@ -150,13 +154,15 @@
     }
     nameInput.addEventListener('input', updateSave);
     groupInput.addEventListener('input', updateSave);
+    yearInput.addEventListener('input', updateSave);
 
     save.addEventListener('click', function () {
       if (save.disabled) return;
       DS.store.updateProfile(
         nameInput.value.trim(),
         DS.store.progress().selectedTitle,
-        groupInput.value.trim()
+        groupInput.value.trim(),
+        yearInput.value.trim()
       );
       if (DS.sync) DS.sync.profileChanged();
       modal.innerHTML = '';

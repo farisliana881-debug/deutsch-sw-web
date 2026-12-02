@@ -73,8 +73,9 @@
       ? '<div class="sync-error">' + ui.esc(status.lastError) + '</div>'
       : '';
     var progress = DS.store.progress();
+    var studyLabel = [progress.group, progress.year].filter(Boolean).join(' · ');
     var participant = (progress.username || 'Gast') +
-      (progress.group ? ' · ' + progress.group : '');
+      (studyLabel ? ' · ' + studyLabel : '');
 
     return '<div class="card card--pad sync-card">' +
       '<div class="sync-card__head">' +
@@ -99,7 +100,9 @@
     var freeMode = DS.store.isFreeMode();
     var username = progress.username || 'Gast';
     var group = progress.group || '';
-    var subtitle = (group ? group + ' · ' : '') + (progress.selectedTitle ||
+    var year = progress.year || '';
+    var studyLabel = [group, year].filter(Boolean).join(' · ');
+    var subtitle = (studyLabel ? studyLabel + ' · ' : '') + (progress.selectedTitle ||
       'Gast - Fortschritt wird mit der Kurs-Datenbank geteilt (' + (progress.xp || 0) + ' XP)');
 
     var storageNote = DS.store.isPersistent()

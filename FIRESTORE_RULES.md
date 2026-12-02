@@ -4,9 +4,9 @@ The web app writes to four Firestore collections in the `kenwdsw` database:
 
 | Collection | Contents |
 |---|---|
-| `webUsers/{uid}` | One progress snapshot per anonymous browser: nickname, group, XP, lessons, ladders, tutorial flag, active time in seconds and `mm:ss`, last activity, and the current `liveSession` (lesson, question index, hearts, score). |
-| `webPeople/{nickname_group_uid}` | Readable mirror keyed by nickname/group with the same progress summary and live session, so the console can be scanned by name instead of device ID. |
-| `webUsage/{eventId}` | Append-only events: `app_open`, `tutorial_started`, `tutorial_completed`, `lesson_completed`, `challenge_completed`, `profile_updated`, `progress_reset`. |
+| `webUsers/{uid}` | One progress snapshot per anonymous browser: nickname, class (`group`), year, XP, lessons, ladders, tutorial flag, active time in seconds and `mm:ss`, last activity, and the current `liveSession` (lesson, question index, hearts, score). |
+| `webPeople/{nickname_class_year_uid}` | Readable mirror keyed by nickname/class/year with the same progress summary and live session, so the console can be scanned by name instead of device ID. |
+| `webUsage/{eventId}` | Append-only events: `app_open`, `tutorial_started`, `tutorial_completed`, `lesson_completed`, `challenge_completed`, `profile_updated`, `progress_reset`; each carries nickname, class (`group`) and year. |
 | `webStats/global` | Aggregate counters: `totalUsers`, `totalSessions`, `totalActiveMs`, `lessonsCompleted`, `tutorialStarts`, `tutorialCompletions`, `challengeCompletions`, `xpEarned`, `answersSubmitted`, `correctAnswers`, `typos`. |
 | `webGroups/{groupKey}` | The same counters per nickname group, plus the display name in `group`. |
 

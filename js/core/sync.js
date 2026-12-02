@@ -106,8 +106,10 @@
 
   function peopleKey() {
     var progress = DS.store.progress();
-    return safeKey(progress.username) + '_' + safeKey(progress.group) + '_' +
-      (auth ? auth.uid.slice(0, 6).toLowerCase() : 'unknown');
+    var parts = [safeKey(progress.username), safeKey(progress.group)];
+    if ((progress.year || '').trim()) parts.push(safeKey(progress.year));
+    parts.push(auth ? auth.uid.slice(0, 6).toLowerCase() : 'unknown');
+    return parts.join('_');
   }
 
   function peopleFields(extra) {
@@ -118,6 +120,7 @@
     var fields = {
       nickname: progress.username || '',
       group: progress.group || '',
+      year: progress.year || '',
       groupKey: groupKey(),
       uid: auth ? auth.uid : '',
       xp: progress.xp || 0,
@@ -364,6 +367,7 @@
       uid: auth.uid,
       nickname: progress.username || '',
       group: progress.group || '',
+      year: progress.year || '',
       groupKey: groupKey(),
       type: type,
       at: now,
@@ -397,6 +401,7 @@
       uid: auth.uid,
       nickname: progress.username || '',
       group: progress.group || '',
+      year: progress.year || '',
       groupKey: groupKey(),
       xp: progress.xp || 0,
       lessonsCompleted: progress.lessonsCompleted || 0,

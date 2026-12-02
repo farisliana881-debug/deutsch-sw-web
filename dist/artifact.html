@@ -2421,6 +2421,7 @@ window.DS.CONTENT = {
       lessonId: '',
       username: '',
       group: '',
+      year: '',
       selectedTitle: '',
       unlockedTitles: [],
       lessonsCompleted: 0,
@@ -2465,6 +2466,7 @@ window.DS.CONTENT = {
     p.userId = typeof value.userId === 'string' ? value.userId : 'guest';
     p.username = typeof value.username === 'string' ? value.username : '';
     p.group = typeof value.group === 'string' ? value.group : '';
+    p.year = typeof value.year === 'string' ? value.year : '';
     p.selectedTitle = typeof value.selectedTitle === 'string' ? value.selectedTitle : '';
     p.unlockedTitles = Array.isArray(value.unlockedTitles)
       ? value.unlockedTitles.filter(function (t) { return typeof t === 'string'; })
@@ -2603,12 +2605,13 @@ window.DS.CONTENT = {
     return progress;
   }
 
-  function updateProfile(username, selectedTitle, group) {
+  function updateProfile(username, selectedTitle, group, year) {
     var updated = Object.assign({}, progress, {
       username: username || '',
       selectedTitle: selectedTitle || ''
     });
     if (group !== undefined) updated.group = group || '';
+    if (year !== undefined) updated.year = year || '';
     progress = updated;
     persistProgress();
     return progress;
@@ -2871,7 +2874,7 @@ window.DS.CONTENT = {
  */
 (function (DS) {
   'use strict';
-  DS.BUILD = '20261202-14';
+  DS.BUILD = '20261202-15';
   DS.FIREBASE_CONFIG = {
     apiKey: 'AIzaSyBQElG_0g9Asrpl-iNykGcw2JAi9Nt9ris',
     authDomain: 'deutsch-sw-learn.firebaseapp.com',
@@ -2995,8 +2998,10 @@ window.DS.CONTENT = {
 
   function peopleKey() {
     var progress = DS.store.progress();
-    return safeKey(progress.username) + '_' + safeKey(progress.group) + '_' +
-      (auth ? auth.uid.slice(0, 6).toLowerCase() : 'unknown');
+    var parts = [safeKey(progress.username), safeKey(progress.group)];
+    if ((progress.year || '').trim()) parts.push(safeKey(progress.year));
+    parts.push(auth ? auth.uid.slice(0, 6).toLowerCase() : 'unknown');
+    return parts.join('_');
   }
 
   function peopleFields(extra) {
@@ -3007,6 +3012,7 @@ window.DS.CONTENT = {
     var fields = {
       nickname: progress.username || '',
       group: progress.group || '',
+      year: progress.year || '',
       groupKey: groupKey(),
       uid: auth ? auth.uid : '',
       xp: progress.xp || 0,
@@ -3253,6 +3259,7 @@ window.DS.CONTENT = {
       uid: auth.uid,
       nickname: progress.username || '',
       group: progress.group || '',
+      year: progress.year || '',
       groupKey: groupKey(),
       type: type,
       at: now,
@@ -3286,6 +3293,7 @@ window.DS.CONTENT = {
       uid: auth.uid,
       nickname: progress.username || '',
       group: progress.group || '',
+      year: progress.year || '',
       groupKey: groupKey(),
       xp: progress.xp || 0,
       lessonsCompleted: progress.lessonsCompleted || 0,
@@ -4446,19 +4454,23 @@ window.DS.CONTENT = {
       '<div class="modal card identity-prompt" role="dialog" aria-modal="true" aria-label="Dein Profil">' +
         '<div class="tutorial-offer__icon">' + ui.icon('user', 32) + '</div>' +
         '<h2 class="tutorial-offer__title">Dein Profil</h2>' +
-        '<p class="identity-note">Spitzname und Gruppe werden zusammen mit deinem Fortschritt ' +
+        '<p class="identity-note">Spitzname, Class und Year werden zusammen mit deinem Fortschritt ' +
           'und deiner Nutzungszeit in der Kurs-Datenbank gespeichert.</p>' +
         '<label class="field-label" for="identity-name">Spitzname</label>' +
         '<input type="text" class="text-field" id="identity-name" autocomplete="nickname" ' +
           'placeholder="Dein Name" value="' + ui.esc(progress.username || '') + '">' +
-        '<label class="field-label mt-12" for="identity-group">Gruppe / Kurs (optional)</label>' +
+        '<label class="field-label mt-12" for="identity-group">Class (optional)</label>' +
         '<input type="text" class="text-field" id="identity-group" autocomplete="off" ' +
-          'placeholder="z. B. Kurs A" value="' + ui.esc(progress.group || '') + '">' +
+          'placeholder="z. B. B-22" value="' + ui.esc(progress.group || '') + '">' +
+        '<label class="field-label mt-12" for="identity-year">Year (optional)</label>' +
+        '<input type="text" class="text-field" id="identity-year" autocomplete="off" ' +
+          'placeholder="z. B. 2026" value="' + ui.esc(progress.year || '') + '">' +
         ui.primaryButton('LOSLEGEN', { action: 'identity-save', id: 'identity-save', disabled: !progress.username }) +
       '</div></div>';
 
     var nameInput = modal.querySelector('#identity-name');
     var groupInput = modal.querySelector('#identity-group');
+    var yearInput = modal.querySelector('#identity-year');
     var save = modal.querySelector('#identity-save');
 
     function updateSave() {
@@ -4466,13 +4478,15 @@ window.DS.CONTENT = {
     }
     nameInput.addEventListener('input', updateSave);
     groupInput.addEventListener('input', updateSave);
+    yearInput.addEventListener('input', updateSave);
 
     save.addEventListener('click', function () {
       if (save.disabled) return;
       DS.store.updateProfile(
         nameInput.value.trim(),
         DS.store.progress().selectedTitle,
-        groupInput.value.trim()
+        groupInput.value.trim(),
+        yearInput.value.trim()
       );
       if (DS.sync) DS.sync.profileChanged();
       modal.innerHTML = '';
@@ -5766,8 +5780,9 @@ window.DS.CONTENT = {
       ? '<div class="sync-error">' + ui.esc(status.lastError) + '</div>'
       : '';
     var progress = DS.store.progress();
+    var studyLabel = [progress.group, progress.year].filter(Boolean).join(' · ');
     var participant = (progress.username || 'Gast') +
-      (progress.group ? ' · ' + progress.group : '');
+      (studyLabel ? ' · ' + studyLabel : '');
 
     return '<div class="card card--pad sync-card">' +
       '<div class="sync-card__head">' +
@@ -5792,7 +5807,9 @@ window.DS.CONTENT = {
     var freeMode = DS.store.isFreeMode();
     var username = progress.username || 'Gast';
     var group = progress.group || '';
-    var subtitle = (group ? group + ' · ' : '') + (progress.selectedTitle ||
+    var year = progress.year || '';
+    var studyLabel = [group, year].filter(Boolean).join(' · ');
+    var subtitle = (studyLabel ? studyLabel + ' · ' : '') + (progress.selectedTitle ||
       'Gast - Fortschritt wird mit der Kurs-Datenbank geteilt (' + (progress.xp || 0) + ' XP)');
 
     var storageNote = DS.store.isPersistent()
@@ -5872,6 +5889,7 @@ window.DS.CONTENT = {
     var progress = DS.store.progress();
     var username = progress.username || '';
     var group = progress.group || '';
+    var year = progress.year || '';
     var selectedTitle = progress.selectedTitle || '';
     var titles = progress.unlockedTitles || [];
     var accuracy = progress.overallAccuracy || 0;
@@ -5900,9 +5918,12 @@ window.DS.CONTENT = {
         '<input type="text" class="text-field" id="username-input" autocomplete="off" ' +
           'placeholder="Dein Name" value="' + ui.esc(username) + '">' +
 
-        '<label class="field-label mt-12" for="group-input">Gruppe / Kurs</label>' +
+        '<label class="field-label mt-12" for="group-input">Class</label>' +
         '<input type="text" class="text-field" id="group-input" autocomplete="off" ' +
-          'placeholder="z. B. Kurs A" value="' + ui.esc(group) + '">' +
+          'placeholder="z. B. B-22" value="' + ui.esc(group) + '">' +
+        '<label class="field-label mt-12" for="year-input">Year</label>' +
+        '<input type="text" class="text-field" id="year-input" autocomplete="off" ' +
+          'placeholder="z. B. 2026" value="' + ui.esc(year) + '">' +
 
         '<div class="card card--pad stats-card">' +
           '<div class="stats-head">' +
@@ -5927,6 +5948,7 @@ window.DS.CONTENT = {
 
     var input = root.querySelector('#username-input');
     var groupInput = root.querySelector('#group-input');
+    var yearInput = root.querySelector('#year-input');
     var chosenTitle = selectedTitle;
     ui.$$('[data-title]', root).forEach(function (button) {
       button.addEventListener('click', function () {
@@ -5942,7 +5964,8 @@ window.DS.CONTENT = {
       DS.store.updateProfile(
         input ? input.value.trim() : '',
         chosenTitle,
-        groupInput ? groupInput.value.trim() : ''
+        groupInput ? groupInput.value.trim() : '',
+        yearInput ? yearInput.value.trim() : ''
       );
       if (DS.sync) DS.sync.profileChanged();
       ui.toast('Profil gespeichert');
