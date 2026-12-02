@@ -750,6 +750,28 @@ b { font-weight: 700; }
 .bottom-nav__item.is-active { color: var(--green-primary); }
 .bottom-nav__item:hover { background: rgba(0, 0, 0, .03); }
 
+/* During the guided tour the tab bar collapses to one small dot, giving the
+   tooltip more room on short phones. It sits above the dimmed overlay. */
+.bottom-nav.bottom-nav--tour {
+  position: relative;
+  z-index: 80;
+  justify-content: center;
+  align-items: center;
+  min-height: 24px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  border-top: 0;
+  background: transparent;
+}
+.bottom-nav--tour .bottom-nav__item { display: none; }
+.bottom-nav--tour::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green-primary);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, .16);
+}
+
 /* ----------------------------------------------------------------- toast --- */
 #toast-root {
   position: fixed;
@@ -861,7 +883,7 @@ b { font-weight: 700; }
   box-shadow: 0 8px 28px rgba(0, 0, 0, .22);
   pointer-events: auto;
 }
-.tour-card.is-bottom { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+.tour-card.is-bottom { bottom: calc(44px + env(safe-area-inset-bottom, 0px)); }
 .tour-card.is-top { top: 16px; }
 .tour-card__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .tour-dots { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }

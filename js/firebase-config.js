@@ -4,7 +4,7 @@
  */
 (function (DS) {
   'use strict';
-  DS.BUILD = '20261202-12';
+  DS.BUILD = '20261202-13';
   DS.FIREBASE_CONFIG = {
     apiKey: 'AIzaSyBQElG_0g9Asrpl-iNykGcw2JAi9Nt9ris',
     authDomain: 'deutsch-sw-learn.firebaseapp.com',

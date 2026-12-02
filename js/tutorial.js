@@ -61,6 +61,8 @@
     }
   ];
 
+  var TOUR_NAV_HEIGHT = 44;
+
   var active = false;
   var index = -1;
   var tableDemoOpen = false;
@@ -70,6 +72,11 @@
 
   function currentStep() {
     return active ? STEPS[index] : null;
+  }
+
+  function setTourNav(compact) {
+    var nav = document.getElementById('bottom-nav');
+    if (nav) nav.classList.toggle('bottom-nav--tour', !!compact);
   }
 
   function shell() {
@@ -178,7 +185,7 @@
     // The card keeps the side chosen when the step opened and sizes itself to
     // its content. Only the spotlight hole is allowed to scroll; the scrim
     // panels around it swallow gestures.
-    var navHeight = 96;
+    var navHeight = TOUR_NAV_HEIGHT;
     var placeTop = card.classList.contains('is-top');
     var cardHeight = card.offsetHeight || 220;
     var visible = {
@@ -225,7 +232,7 @@
     var placeTop = false;
     if (rect) {
       var spaceTop = Math.max(0, rect.top - 16);
-      var spaceBottom = Math.max(0, root.clientHeight - rect.bottom - 96 - 16);
+      var spaceBottom = Math.max(0, root.clientHeight - rect.bottom - TOUR_NAV_HEIGHT - 16);
       placeTop = spaceTop > spaceBottom;
     }
     card.style.maxHeight = '';
@@ -317,6 +324,7 @@
       // The viewer navigated with Back or a link; leave the tour where they are.
       active = false;
       tableDemoOpen = false;
+      setTourNav(false);
       removeOverlay();
       unbindPositionListeners();
       document.removeEventListener('keydown', onKeyDown);
@@ -378,6 +386,7 @@
     if (active) return;
     if (DS.sync) DS.sync.tutorialStarted();
     active = true;
+    setTourNav(true);
     tableDemoOpen = false;
     index = 0;
     DS.app.resetTutorialDone();
@@ -400,6 +409,7 @@
   function finish() {
     active = false;
     tableDemoOpen = false;
+    setTourNav(false);
     removeOverlay();
     unbindPositionListeners();
     document.removeEventListener('keydown', onKeyDown);
@@ -412,6 +422,7 @@
     if (!active) return;
     active = false;
     tableDemoOpen = false;
+    setTourNav(false);
     removeOverlay();
     unbindPositionListeners();
     document.removeEventListener('keydown', onKeyDown);
