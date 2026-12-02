@@ -6,6 +6,13 @@
 
   var DS = root.DS;
   if (!DS.content && DS.CONTENT) DS.content = DS.CONTENT;
+  // The browser page and the Node runner both need the same bootstrap before
+  // any content or session test runs.
+  if (DS.CONTENT && DS.bank && DS.session) {
+    DS.bank.init(DS.CONTENT);
+    DS.session.init(DS.CONTENT);
+  }
+  if (DS.store && DS.store.init) DS.store.init();
   var results = [];
   var passes = 0;
   var failures = 0;
