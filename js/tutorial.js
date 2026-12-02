@@ -175,24 +175,12 @@
     var rightPanel = overlay.querySelector('[data-panel="right"]');
     if (!highlight || !topPanel || !bottomPanel || !leftPanel || !rightPanel) return;
 
-    // Put the card in the larger free area and cap its height to that area, so
-    // it does not cover the highlighted element on small screens. The card
-    // scrolls internally if its content is taller.
+    // The card keeps the side chosen when the step opened and sizes itself to
+    // its content. Only the spotlight hole is allowed to scroll; the scrim
+    // panels around it swallow gestures.
     var navHeight = 96;
-    var margin = 16;
-    var spaceTop = Math.max(0, rect.top - margin);
-    var spaceBottom = Math.max(0, root.clientHeight - rect.bottom - navHeight - margin);
-    var placeTop = spaceTop >= spaceBottom;
-    var available = placeTop ? spaceTop : spaceBottom;
-    var capped = Math.max(140, Math.min(Math.floor(root.clientHeight * 0.42), available));
-    card.style.maxHeight = capped + 'px';
-    card.classList.toggle('is-top', placeTop);
-    card.classList.toggle('is-bottom', !placeTop);
-
-    // If the target is larger than the free area (for example the whole
-    // material list), shrink the spotlight hole so the tooltip never covers the
-    // part that is actually highlighted. The screen can still be scrolled.
-    var cardHeight = card.offsetHeight || capped;
+    var placeTop = card.classList.contains('is-top');
+    var cardHeight = card.offsetHeight || 220;
     var visible = {
       left: rect.left,
       right: rect.right,
@@ -224,6 +212,25 @@
     rightPanel.style.left = visible.right + 'px';
     rightPanel.style.top = visible.top + 'px';
     rightPanel.style.height = height + 'px';
+  }
+
+  /** Chooses the card side once per step; scrolling does not move it. */
+  function lockCardSide() {
+    if (!overlay) return;
+    var root = shell();
+    var step = STEPS[index];
+    var card = overlay.querySelector('.tour-card');
+    if (!root || !step || !card) return;
+    var rect = anchorRect(step);
+    var placeTop = false;
+    if (rect) {
+      var spaceTop = Math.max(0, rect.top - 16);
+      var spaceBottom = Math.max(0, root.clientHeight - rect.bottom - 96 - 16);
+      placeTop = spaceTop > spaceBottom;
+    }
+    card.style.maxHeight = '';
+    card.classList.toggle('is-top', placeTop);
+    card.classList.toggle('is-bottom', !placeTop);
   }
 
   function renderOverlay() {
@@ -260,6 +267,7 @@
     overlay.querySelector('[data-tour-next]').addEventListener('click', next);
     overlay.querySelector('[data-tour-close]').addEventListener('click', skip);
     overlay.querySelector('[data-tour-skip]').addEventListener('click', skip);
+    lockCardSide();
     updateOverlayGeometry();
   }
 

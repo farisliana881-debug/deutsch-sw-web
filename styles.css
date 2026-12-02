@@ -836,7 +836,8 @@ b { font-weight: 700; }
   position: absolute;
   background: rgba(0, 0, 0, .62);
   z-index: 0;
-  pointer-events: none;
+  /* Dimmed areas swallow gestures: only the spotlight cut-out scrolls. */
+  pointer-events: auto;
 }
 .tour-scrim--full { inset: 0; }
 .tour-highlight {
@@ -859,9 +860,6 @@ b { font-weight: 700; }
   padding: 16px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, .22);
   pointer-events: auto;
-  max-height: 42vh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
 }
 .tour-card.is-bottom { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .tour-card.is-top { top: 16px; }
