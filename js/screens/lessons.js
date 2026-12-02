@@ -8,6 +8,7 @@
     var freeMode = DS.store.isFreeMode();
     var ladders = progress.ladders || {};
 
+    var tutorialLessonId = DS.content.lessons.length ? DS.content.lessons[0].lessonId : '';
     var groups = [];
     var index = {};
     DS.content.lessons.forEach(function (lesson) {
@@ -66,7 +67,8 @@
             '</button>';
         }
 
-        return '<div class="card lesson-card' + (unlocked ? '' : ' lesson-card--locked') + '">' +
+        return '<div class="card lesson-card' + (unlocked ? '' : ' lesson-card--locked') + '"' +
+          (lesson.lessonId === tutorialLessonId ? ' data-tour="LESSONS_LEVELS"' : '') + '>' +
           '<div class="lesson-card__top">' +
             '<div class="lesson-card__titles">' +
               '<div class="lesson-card__title">' + ui.esc(lesson.title) + '</div>' +

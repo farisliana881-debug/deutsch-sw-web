@@ -9,6 +9,7 @@
   var sessionCtx = null;
   var lastResultData = null;
   var challengeCtx = null;
+  var tutorialDone = false;
   var challengeSeeds = {};
   var memoryTransient = {};
 
@@ -103,6 +104,15 @@
 
     var session = sessionCtx.session;
     var state = sessionCtx.state;
+
+    // The tutorial is not a lesson: it never writes progress or opens Results.
+    if (session.tutorial) {
+      sessionCtx = null;
+      tutorialDone = true;
+      DS.router.go('#/tutorial', true);
+      return;
+    }
+
     var earned = state.earnedPoints;
     var max = session.totalPoints;
     var title = lessonTitle(session.lessonId);
@@ -135,8 +145,32 @@
   }
 
   function quitExercise() {
+    var wasTutorial = !!(sessionCtx && sessionCtx.session.tutorial);
     sessionCtx = null;
-    DS.router.go('#/lessons');
+    if (wasTutorial) {
+      tutorialDone = false;
+      DS.router.go('#/home');
+    } else {
+      DS.router.go('#/lessons');
+    }
+  }
+
+  function startTutorialPractice() {
+    var created = DS.session.createTutorialSession();
+    if (!created.exercises.length) {
+      DS.ui.toast('Tutorial-Inhalt nicht gefunden.');
+      DS.router.go('#/home');
+      return;
+    }
+    sessionCtx = { session: created, state: DS.exercise.createState(created), saved: false };
+    tutorialDone = false;
+    DS.router.go('#/tutorial', true);
+  }
+
+  function exitTutorial() {
+    sessionCtx = null;
+    tutorialDone = false;
+    DS.router.go('#/home', true);
   }
 
   function buildChallenge(lessonId, seedId) {
@@ -239,6 +273,7 @@
     sessionCtx = null;
     lastResultData = null;
     challengeCtx = null;
+    tutorialDone = false;
     saveResult();
   }
 
@@ -313,6 +348,22 @@
       return;
     }
 
+    if (route.name === 'tutorial' && !tutorialDone) {
+      if (!sessionCtx || !sessionCtx.session.tutorial) {
+        var tutorialSession = DS.session.createTutorialSession();
+        if (!tutorialSession.exercises.length) {
+          DS.ui.toast('Tutorial-Inhalt nicht gefunden.');
+          DS.router.go('#/home');
+          return;
+        }
+        sessionCtx = {
+          session: tutorialSession,
+          state: DS.exercise.createState(tutorialSession),
+          saved: false
+        };
+      }
+    }
+
     if (route.name === 'challenge') {
       var challengeLesson = route.params.lesson;
       var seedId = route.params.seed || '';
@@ -353,6 +404,10 @@
     startExercise: startExercise,
     finishExercise: finishExercise,
     quitExercise: quitExercise,
+    startTutorialPractice: startTutorialPractice,
+    exitTutorial: exitTutorial,
+    isTutorialDone: function () { return tutorialDone; },
+    resetTutorialDone: function () { tutorialDone = false; },
     startChallengeFromLesson: startChallengeFromLesson,
     startChallengeFromResults: startChallengeFromResults,
     restartChallenge: restartChallenge,

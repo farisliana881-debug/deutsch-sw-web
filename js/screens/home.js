@@ -42,6 +42,15 @@
           '</div>' +
         '</div>' +
 
+        '<button type="button" class="card tutorial-card" data-action="tutorial">' +
+          '<span class="icon-tile">' + ui.icon('sparkle', 22) + '</span>' +
+          '<span class="tutorial-card__text">' +
+            '<b>Tutorial</b>' +
+            '<span class="muted small">Die App kennenlernen und alle Aufgabensorten ausprobieren</span>' +
+          '</span>' +
+          '<span class="btn btn-soft btn-compact tutorial-card__action">STARTEN</span>' +
+        '</button>' +
+
         '<div class="card card--pad">' +
           '<div class="summary-head">' +
             '<span class="summary-head__title">' + ui.icon('chart', 20) +
@@ -69,9 +78,64 @@
       '</div>';
 
     var start = root.querySelector('[data-action="start"]');
-    if (start) start.addEventListener('click', function () { DS.router.go('#/lessons'); });
+    if (start) {
+      start.setAttribute('data-tour', 'HOME_START');
+      start.addEventListener('click', function () { DS.router.go('#/lessons'); });
+    }
     var material = root.querySelector('[data-action="material"]');
-    if (material) material.addEventListener('click', function () { DS.router.go('#/material'); });
+    if (material) {
+      material.setAttribute('data-tour', 'HOME_MATERIAL');
+      material.addEventListener('click', function () { DS.router.go('#/material'); });
+    }
+
+    var tutorialCard = root.querySelector('[data-action="tutorial"]');
+    if (tutorialCard) {
+      tutorialCard.addEventListener('click', function () {
+        DS.store.markTutorialPromptSeen();
+        DS.tutorial.start();
+      });
+    }
+
+    if (!DS.store.tutorialPromptSeen()) {
+      openTutorialOffer();
+    }
+  }
+
+  function openTutorialOffer() {
+    var ui = DS.ui;
+    var modal = document.getElementById('modal-root');
+    if (!modal || modal.querySelector('.tutorial-offer')) return;
+
+    modal.innerHTML = '<div class="modal-backdrop" data-offer-backdrop>' +
+      '<div class="modal card tutorial-offer" role="dialog" aria-modal="true" aria-label="Tutorial">' +
+        '<div class="tutorial-offer__icon">' + ui.icon('sparkle', 32) + '</div>' +
+        '<h2 class="tutorial-offer__title">Willkommen bei Deutsch.SW!</h2>' +
+        '<p class="tutorial-offer__message">Neu hier? Mach eine kurze Tour durch die App und ' +
+          'probiere jede Aufgabensorte einmal aus. Das dauert nur wenige Minuten.</p>' +
+        ui.primaryButton('TUTORIAL STARTEN', { action: 'tutorial-start' }) +
+        ui.outlinedButton('ÜBERSPRINGEN', { action: 'tutorial-skip', cls: 'mt-8' }) +
+      '</div></div>';
+
+    function close() {
+      modal.innerHTML = '';
+      document.removeEventListener('keydown', onKey);
+    }
+    function onKey(event) { if (event.key === 'Escape') skip(); }
+    function skip() {
+      DS.store.markTutorialPromptSeen();
+      close();
+    }
+
+    modal.querySelector('[data-action="tutorial-start"]').addEventListener('click', function () {
+      DS.store.markTutorialPromptSeen();
+      close();
+      DS.tutorial.start();
+    });
+    modal.querySelector('[data-action="tutorial-skip"]').addEventListener('click', skip);
+    modal.querySelector('[data-offer-backdrop]').addEventListener('click', function (event) {
+      if (event.target === modal.querySelector('[data-offer-backdrop]')) skip();
+    });
+    document.addEventListener('keydown', onKey);
   }
 
   DS.screens = DS.screens || {};

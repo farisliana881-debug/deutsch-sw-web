@@ -3,7 +3,7 @@
   'use strict';
 
   var onRoute = null;
-  var NAV_HIDDEN = { exercise: true, results: true, challenge: true };
+  var NAV_HIDDEN = { exercise: true, results: true, challenge: true, tutorial: true };
 
   function parse() {
     var hash = window.location.hash || '';
@@ -56,7 +56,7 @@
     start: start,
     hidesNav: function (name) { return !!NAV_HIDDEN[name]; },
     hasRoute: function (name) {
-      return ['home', 'lessons', 'material', 'options', 'profile', 'exercise', 'results', 'challenge'].indexOf(name) >= 0;
+      return ['home', 'lessons', 'material', 'options', 'profile', 'exercise', 'results', 'challenge', 'tutorial'].indexOf(name) >= 0;
     }
   };
 })(window.DS = window.DS || {});

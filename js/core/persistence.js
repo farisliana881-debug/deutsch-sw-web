@@ -196,6 +196,7 @@
   var progress = emptyProgress();
   var settings = { freeMode: false };
   var challenges = {};
+  var tutorial = { promptSeen: false };
 
   function init() {
     progress = sanitizeProgress(load('progress', null));
@@ -203,6 +204,8 @@
     settings = { freeMode: !!(storedSettings && storedSettings.freeMode) };
     var storedChallenges = load('challenges', null);
     challenges = storedChallenges && typeof storedChallenges === 'object' ? storedChallenges : {};
+    var storedTutorial = load('tutorial', null);
+    tutorial = { promptSeen: !!(storedTutorial && storedTutorial.promptSeen) };
   }
 
   function persistProgress() {
@@ -283,13 +286,24 @@
     };
   }
 
+  function tutorialPromptSeen() {
+    return !!tutorial.promptSeen;
+  }
+
+  function markTutorialPromptSeen() {
+    tutorial = { promptSeen: true };
+    save('tutorial', tutorial);
+  }
+
   function resetAll() {
     rawRemove('progress');
     rawRemove('settings');
     rawRemove('challenges');
+    rawRemove('tutorial');
     progress = emptyProgress();
     settings = { freeMode: false };
     challenges = {};
+    tutorial = { promptSeen: false };
   }
 
   DS.storage = {
@@ -318,6 +332,8 @@
     updateProfile: updateProfile,
     challengeRecord: challengeRecord,
     recordChallenge: recordChallenge,
+    tutorialPromptSeen: tutorialPromptSeen,
+    markTutorialPromptSeen: markTutorialPromptSeen,
     resetAll: resetAll,
     isPersistent: isPersistent
   };

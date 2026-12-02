@@ -61,7 +61,7 @@
         '</button>' +
 
         '<h2 class="section-title">Lernmodus</h2>' +
-        '<button type="button" class="mode-card' + (freeMode ? ' is-free' : '') + '" data-action="toggle-mode">' +
+        '<button type="button" class="mode-card' + (freeMode ? ' is-free' : '') + '" data-action="toggle-mode" data-tour="OPTIONS_MODE">' +
           '<span class="mode-card__icon">' + ui.icon(freeMode ? 'sparkle' : 'lock', 22) + '</span>' +
           '<span class="mode-card__text">' +
             '<b>' + (freeMode ? 'Freier Modus' : 'Lernpfad-Modus') + '</b>' +

@@ -219,7 +219,7 @@
 
   function renderFeedback(exercise, state, session) {
     var ui = DS.ui;
-    var showExplanation = state.answerState === 'CORRECT';
+    var showExplanation = state.answerState === 'CORRECT' || state.tutorial;
     var explanation = showExplanation
       ? (exercise.explanation ? '<p class="feedback__explanation">' + ui.esc(exercise.explanation) + '</p>' : '')
       : '<p class="feedback__hint">Die Auflösung steht am Ende der Lektion.</p>';
@@ -264,8 +264,9 @@
       case 'word_order':
       case 'sentence_construction':
         return renderWordOrder(exercise, state);
-      case 'fill_blank_text':
       case 'fill_blank':
+        return renderAnswerCards(exercise, state);
+      case 'fill_blank_text':
         return renderTyped(exercise, state);
       case 'cloze_paragraph':
         return renderCloze(exercise, state);

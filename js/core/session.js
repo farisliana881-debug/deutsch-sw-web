@@ -344,6 +344,46 @@
     return createSession(lessonId, content.levels.noLevel, options);
   }
 
+  /**
+   * The seven hand-written tutorial questions, in fixed order. Free mode keeps
+   * every heart, tutorial mode keeps XP at zero, and the app never records a
+   * result for this session.
+   */
+  function createTutorialSession() {
+    var tutorial = content.tutorial;
+    var lessons = tutorial ? tutorial.lessons : [];
+    var exercises = lessons.map(function (lesson) {
+      var pairs = (lesson.matchingPairs || []).map(function (pair) {
+        return { question: pair[0], answer: pair[1] };
+      });
+      return {
+        id: lesson.id,
+        lessonId: lesson.lessonId,
+        type: lesson.type,
+        instruction: lesson.instruction,
+        question: lesson.question,
+        options: (lesson.options || []).slice(),
+        correctAnswer: lesson.answer,
+        matchingPairs: pairs.length ? pairs : null,
+        explanation: lesson.explanation,
+        hints: lesson.hint ? [lesson.hint] : [],
+        cloze: lesson.cloze || null
+      };
+    });
+    return {
+      lessonId: tutorial ? tutorial.lessonId : 'tutorial',
+      level: 0,
+      isExam: false,
+      freeMode: true,
+      tutorial: true,
+      material: null,
+      exercises: exercises,
+      usedPrompts: [],
+      questionCount: exercises.length,
+      totalPoints: totalPoints(exercises)
+    };
+  }
+
   var defaultInstructions = {
     multiple_choice: 'Wähle die richtige Antwort',
     fill_blank: 'Fülle die Lücke aus',
@@ -369,6 +409,7 @@
     generateBankExercises: generateBankExercises,
     createLevelSession: createLevelSession,
     createUnlevelledSession: createUnlevelledSession,
+    createTutorialSession: createTutorialSession,
     instructionFor: instructionFor
   };
 })(window.DS = window.DS || {});

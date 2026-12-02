@@ -29,6 +29,7 @@
       returningSkipped: false,
       freeMode: !!session.freeMode,
       isExam: !!session.isExam,
+      tutorial: !!session.tutorial,
       finished: false
     };
   }
@@ -143,7 +144,7 @@
     if (firstAttempt) {
       state.answeredCount++;
       state.earnedPoints += points;
-      state.score += points * DS.scoring.XP_PER_POINT;
+      if (!state.tutorial) state.score += points * DS.scoring.XP_PER_POINT;
       if (rawPoints === DS.scoring.POINTS_PER_SLOT) state.correctAnswersCount++;
     }
 
@@ -183,7 +184,7 @@
       state.answeredCount++;
       var earned = earnedPerGap.reduce(function (a, b) { return a + b; }, 0);
       state.earnedPoints += earned;
-      state.score += earned * DS.scoring.XP_PER_POINT;
+      if (!state.tutorial) state.score += earned * DS.scoring.XP_PER_POINT;
       state.correctAnswersCount += rawPerGap.filter(function (p) {
         return p === DS.scoring.POINTS_PER_SLOT;
       }).length;
@@ -239,7 +240,7 @@
       state.answeredCount++;
       var earned = earnedPerPair.reduce(function (a, b) { return a + b; }, 0);
       state.earnedPoints += earned;
-      state.score += earned * DS.scoring.XP_PER_POINT;
+      if (!state.tutorial) state.score += earned * DS.scoring.XP_PER_POINT;
       state.correctAnswersCount += rawPerPair.filter(function (p) {
         return p === DS.scoring.POINTS_PER_SLOT;
       }).length;
@@ -294,7 +295,7 @@
         ? DS.scoring.POINTS_FOR_TYPO
         : DS.scoring.POINTS_PER_SLOT;
       state.earnedPoints += points;
-      state.score += points * DS.scoring.XP_PER_POINT;
+      if (!state.tutorial) state.score += points * DS.scoring.XP_PER_POINT;
       if (points === DS.scoring.POINTS_PER_SLOT) state.correctAnswersCount++;
     }
 

@@ -85,7 +85,32 @@
     eq(DS.content.materials.length, 12, 'materials');
     eq(DS.content.featuredLessonIds.length, 6, 'featured');
     eq(DS.content.meta.bankRuntimeUniqueCount, 1199, 'unique prompts');
-    assert(!DS.content.tutorial, 'tutorial content must be absent');
+    eq(DS.content.meta.tutorialQuestionCount, 7, 'tutorial question count');
+    eq(DS.content.meta.tutorialAnswerSlots, 12, 'tutorial answer slots');
+    assert(DS.content.tutorial && DS.content.tutorial.lessons.length === 7, 'tutorial content present');
+  });
+
+  test('content: tutorial has all seven question types in order', function () {
+    var types = DS.content.tutorial.lessons.map(function (lesson) { return lesson.type; });
+    eq(types.join(','), 'multiple_choice,fill_blank,fill_blank_text,word_order,matching,cloze_paragraph,speech',
+      'tutorial type order');
+    DS.content.tutorial.lessons.forEach(function (lesson) {
+      assert(lesson.answer, lesson.id + ' answer');
+      assert(lesson.explanation, lesson.id + ' explanation');
+    });
+    var matching = DS.content.tutorial.lessons.filter(function (l) { return l.type === 'matching'; })[0];
+    eq(matching.matchingPairs.length, 4, 'matching pairs');
+    var cloze = DS.content.tutorial.lessons.filter(function (l) { return l.type === 'cloze_paragraph'; })[0];
+    eq(cloze.cloze.blanks.length, 3, 'cloze gaps');
+    eq(cloze.cloze.segments.length, 4, 'cloze segments');
+  });
+
+  test('content: tour has nine steps over the real tabs', function () {
+    assert(DS.tutorial && DS.tutorial.steps, 'tour controller present');
+    eq(DS.tutorial.steps.length, 9, 'tour steps');
+    eq(DS.tutorial.steps[0].id, 'HOME_START', 'first step');
+    eq(DS.tutorial.steps[4].id, 'MATERIAL_TABLE_DEMO', 'table demo step');
+    eq(DS.tutorial.steps[8].id, 'PRACTICE_INTRO', 'last step');
   });
 
   test('content: every lesson has 100 raw questions and >=95 unique', function () {
@@ -206,6 +231,20 @@
       assert(board.options.indexOf(answer) >= 0, 'answer chip present');
     });
     eq(board.options.length, answers.length, 'one chip per answer');
+  });
+
+  test('session: tutorial session is fixed, free and worth 24 points', function () {
+    var session = DS.session.createTutorialSession();
+    eq(session.exercises.length, 7, 'seven questions');
+    eq(session.totalPoints, 24, '12 slots x 2');
+    eq(session.tutorial, true, 'tutorial flag');
+    eq(session.freeMode, true, 'free mode');
+    eq(session.isExam, false, 'not exam');
+    assert(!session.material, 'no grammar panel');
+    var slots = session.exercises.reduce(function (sum, ex) { return sum + DS.session.answerSlots(ex); }, 0);
+    eq(slots, 12, 'answer slots');
+    eq(session.exercises[0].type, 'multiple_choice', 'first type');
+    eq(session.exercises[6].type, 'speech', 'last type');
   });
 
   test('session: unlevelled session has 15-20 slots', function () {
@@ -358,6 +397,26 @@
     eq(DS.exercise.isFinished(state, session), true, 'finished');
   });
 
+  test('exercise: tutorial earns no XP and never spends a heart', function () {
+    var session = DS.session.createTutorialSession();
+    var state = DS.exercise.createState(session);
+    DS.exercise.selectAnswer(state, 'lerne');
+    DS.exercise.submit(state, session);
+    eq(state.answerState, 'CORRECT', 'correct');
+    eq(state.earnedPoints, 2, 'points tracked internally');
+    eq(state.score, 0, 'no XP shown');
+
+    var wrong = DS.exercise.createState(session);
+    var first = session.exercises[0];
+    var wrongOption = first.options.filter(function (option) { return option !== first.correctAnswer; })[0];
+    DS.exercise.selectAnswer(wrong, wrongOption);
+    DS.exercise.submit(wrong, session);
+    eq(wrong.answerState, 'WRONG', 'wrong');
+    eq(wrong.hearts, 5, 'free mode keeps hearts');
+    eq(wrong.score, 0, 'no XP on wrong');
+    assert(wrong.wrongAnswers.length === 1, 'tutorial review entry');
+  });
+
   test('exercise: speech pass awards points, failure costs a heart', function () {
     var ex = single('speech', 'Ich lerne jeden Tag Deutsch.');
     var session = syntheticSession([ex]);
@@ -460,6 +519,15 @@
     DS.store.resetAll();
     eq(DS.store.progress().username, '', 'reset username');
     eq(DS.store.progress().xp, 0, 'reset xp');
+  });
+
+  test('progress: the tutorial prompt is one-time and reset clears it', function () {
+    DS.store.resetAll();
+    eq(DS.store.tutorialPromptSeen(), false, 'starts unseen');
+    DS.store.markTutorialPromptSeen();
+    eq(DS.store.tutorialPromptSeen(), true, 'marked seen');
+    DS.store.resetAll();
+    eq(DS.store.tutorialPromptSeen(), false, 'reset restores offer');
   });
 
   // ------------------------------------------------------------- challenge ---

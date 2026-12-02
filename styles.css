@@ -54,6 +54,7 @@ b { font-weight: 700; }
 }
 
 #app-shell {
+  position: relative;
   max-width: 480px;
   margin: 0 auto;
   height: 100%;
@@ -756,6 +757,120 @@ b { font-weight: 700; }
 }
 .toast--out { opacity: 0; transition: opacity .25s ease; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------------------------------------------------------------- tutorial --- */
+.tutorial-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.tutorial-card__text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tutorial-card__text b { font-size: 16px; color: var(--text); }
+.tutorial-card__action { flex: 0 0 auto; width: auto; min-height: 34px; padding: 6px 14px; font-size: 12px; }
+
+.tutorial-offer { text-align: center; }
+.tutorial-offer__icon {
+  width: 64px; height: 64px;
+  margin: 0 auto 16px;
+  border-radius: 18px;
+  background: var(--soft);
+  color: var(--green-primary);
+  display: flex; align-items: center; justify-content: center;
+}
+.tutorial-offer__title { font-size: 22px; font-weight: 900; color: var(--ink); margin-bottom: 8px; }
+.tutorial-offer__message { font-size: 14px; line-height: 20px; color: rgba(60, 60, 60, .8); margin-bottom: 20px; }
+
+.tutorial-note {
+  color: var(--green-primary);
+  font-size: 12px;
+  text-align: center;
+  margin: 6px 0 0;
+}
+
+.tutorial-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+}
+.tour-scrim {
+  position: absolute;
+  background: rgba(0, 0, 0, .62);
+  z-index: 0;
+}
+.tour-scrim--full { inset: 0; }
+.tour-highlight {
+  position: absolute;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  z-index: 1;
+  pointer-events: none;
+}
+.tour-hit { position: absolute; inset: 0; z-index: 2; background: transparent; }
+
+.tour-card {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  z-index: 3;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .22);
+}
+.tour-card.is-bottom { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+.tour-card.is-top { top: 16px; }
+.tour-card__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tour-dots { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.tour-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); display: inline-block; }
+.tour-dot.is-active { background: var(--green-primary); }
+.tour-close {
+  border: 0; background: transparent;
+  color: rgba(60, 60, 60, .6);
+  font-size: 18px; font-weight: 700;
+  padding: 0 0 0 8px;
+}
+.tour-card__title { font-size: 18px; font-weight: 900; color: var(--ink); margin-top: 8px; }
+.tour-card__body { font-size: 13px; line-height: 18px; color: rgba(60, 60, 60, .82); margin: 4px 0 12px; }
+.tour-card .btn-primary { min-height: 46px; }
+.tour-skip {
+  display: block;
+  width: 100%;
+  border: 0; background: transparent;
+  color: rgba(60, 60, 60, .6);
+  font-size: 11px; font-weight: 700;
+  padding: 10px 0 4px;
+  text-align: center;
+}
+
+.tutorial-done {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 12px;
+  background: #fff;
+}
+.tutorial-done__icon {
+  width: 96px; height: 96px;
+  border-radius: 28px;
+  background: var(--soft);
+  color: var(--green-primary);
+  display: flex; align-items: center; justify-content: center;
+}
+.tutorial-done h1 { font-size: 26px; font-weight: 900; color: var(--ink); }
+.tutorial-done p { font-size: 15px; line-height: 22px; color: rgba(60, 60, 60, .8); margin-bottom: 16px; }
+.tutorial-done .btn { width: 100%; max-width: 360px; }
 
 /* ------------------------------------------------------------- responsive --- */
 @media (max-width: 380px) {
