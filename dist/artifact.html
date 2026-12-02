@@ -682,6 +682,25 @@ b { font-weight: 700; }
 .switch.is-on { background: var(--green-primary); }
 .switch.is-on i { transform: translateX(20px); }
 
+.sync-card { margin-bottom: 12px; }
+.sync-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.sync-card__head b { font-size: 15px; }
+.status-pill {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.status-pill--ready { background: var(--soft); color: var(--green-primary); }
+.status-pill--warn { background: var(--amber-light); color: var(--amber-dark); }
+.status-pill--idle { background: var(--gray-light); color: var(--muted); }
+.sync-row { font-size: 12px; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
+.sync-row b { color: var(--text); }
+.sync-error { color: var(--red); font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
+.sync-card .btn { margin-top: 12px; }
+
 .option-row {
   display: flex; align-items: center; gap: 14px;
   width: 100%; padding: 14px; margin-bottom: 12px; text-align: left;
@@ -2818,6 +2837,7 @@ window.DS.CONTENT = {
  */
 (function (DS) {
   'use strict';
+  DS.BUILD = '20261202-6';
   DS.FIREBASE_CONFIG = {
     apiKey: 'AIzaSyBQElG_0g9Asrpl-iNykGcw2JAi9Nt9ris',
     authDomain: 'deutsch-sw-learn.firebaseapp.com',
@@ -2867,6 +2887,11 @@ window.DS.CONTENT = {
   var heartbeatTimer = null;
   var flushChain = Promise.resolve();
   var pendingEvents = [];
+  var lastError = '';
+  var lastSyncAt = 0;
+  var retryTimer = null;
+  var retryAttempts = 0;
+  var listenersBound = false;
 
   function lsGet(key) {
     try { return window.localStorage.getItem(key); } catch (_) { return null; }
@@ -3051,6 +3076,7 @@ window.DS.CONTENT = {
         if (response.status === 403) {
           permissionDenied = true;
           ready = false;
+          lastError = 'Firestore rules deny writes';
           warnOnce('Firestore rules deny writes. Publish the web rules block in the Firebase console.');
           return null;
         }
@@ -3173,6 +3199,8 @@ window.DS.CONTENT = {
         auth.firstSyncDone = true;
         saveAuth();
       }
+      lastError = '';
+      lastSyncAt = Date.now();
       if (delta <= 0) return null;
       return commitTransforms(statsEntries({ totalActiveMs: delta })).then(function () {
         pendingActiveMs = Math.max(0, pendingActiveMs - delta);
@@ -3184,6 +3212,7 @@ window.DS.CONTENT = {
     flushChain = flushChain.then(function () {
       return flush(keepalive);
     }).catch(function (error) {
+      lastError = error.message;
       warnOnce('flush failed: ' + error.message);
     });
     return flushChain;
@@ -3287,6 +3316,7 @@ window.DS.CONTENT = {
     }).then(function () {
       return queueFlush();
     }).catch(function (error) {
+      lastError = error.message;
       warnOnce('event failed: ' + error.message);
     });
   }
@@ -3309,28 +3339,69 @@ window.DS.CONTENT = {
     return event('tutorial_completed', {});
   }
 
+  function bindListeners() {
+    if (listenersBound) return;
+    listenersBound = true;
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    heartbeatTimer = window.setInterval(tick, HEARTBEAT_MS);
+  }
+
+  function scheduleRetry() {
+    if (retryTimer || disabled) return;
+    retryAttempts++;
+    var delay = Math.min(60000, 5000 * Math.pow(2, Math.min(retryAttempts - 1, 4)));
+    retryTimer = window.setTimeout(function () {
+      retryTimer = null;
+      attemptConnect();
+    }, delay);
+  }
+
+  function attemptConnect() {
+    if (disabled) return Promise.resolve();
+    return ensureAuth().then(function () {
+      ready = true;
+      permissionDenied = false;
+      lastError = '';
+      retryAttempts = 0;
+      lastTick = Date.now();
+      return onSessionStart().then(drainPendingEvents);
+    }).then(function () {
+      if (ready) lastSyncAt = Date.now();
+    }).catch(function (error) {
+      ready = false;
+      lastError = error.message;
+      warnOnce('sync failed: ' + error.message);
+      if (!permissionDenied) scheduleRetry();
+    });
+  }
+
+  function retry() {
+    if (disabled) return Promise.resolve();
+    if (retryTimer) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (permissionDenied) {
+      permissionDenied = false;
+      ready = false;
+    }
+    return ready ? queueFlush() : attemptConnect();
+  }
+
   function init() {
     if (started) return Promise.resolve();
     started = true;
     if (!CFG || !CFG.apiKey || !CFG.projectId || typeof window.fetch !== 'function') {
       disabled = true;
+      lastError = 'Firebase sync unavailable in this browser';
       return Promise.resolve();
     }
     activeMs = Number(lsGet(ACTIVE_KEY) || 0) || 0;
     sessionId = uuid();
     sessionMs = 0;
-
-    return ensureAuth().then(function () {
-      ready = true;
-      lastTick = Date.now();
-      document.addEventListener('visibilitychange', onVisibilityChange);
-      window.addEventListener('pagehide', onPageHide);
-      heartbeatTimer = window.setInterval(tick, HEARTBEAT_MS);
-      return onSessionStart().then(drainPendingEvents);
-    }).catch(function (error) {
-      disabled = true;
-      warnOnce('disabled: ' + error.message);
-    });
+    bindListeners();
+    return attemptConnect();
   }
 
   function status() {
@@ -3338,13 +3409,19 @@ window.DS.CONTENT = {
       ready: ready,
       disabled: disabled,
       permissionDenied: permissionDenied,
-      uid: auth ? auth.uid : null
+      uid: auth ? auth.uid : null,
+      lastError: lastError,
+      lastSyncAt: lastSyncAt,
+      pendingEvents: pendingEvents.length,
+      activeMs: activeMs,
+      sessionMs: sessionMs
     };
   }
 
   DS.sync = {
     init: init,
     status: status,
+    retry: retry,
     tutorialCompleted: tutorialCompleted,
     markTutorialCompleted: markTutorialCompleted,
     lessonCompleted: function (details) { return event('lesson_completed', details); },
@@ -5285,7 +5362,50 @@ window.DS.CONTENT = {
     var status = DS.sync.status();
     if (status.ready) return 'Keine Anmeldung nötig. Fortschritt und Nutzungszeit werden mit der Kurs-Datenbank geteilt.';
     if (status.permissionDenied) return 'Die Datenbankregeln fehlen noch. Dein Fortschritt bleibt vorerst lokal.';
-    return 'Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.';
+    if (status.disabled) return 'Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.';
+    return 'Verbindung zur Kurs-Datenbank wird hergestellt.';
+  }
+
+  function formatClock(timestamp) {
+    if (!timestamp) return 'noch nicht';
+    try {
+      return new Date(timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    } catch (_) {
+      return 'noch nicht';
+    }
+  }
+
+  function syncCardHtml() {
+    if (!DS.sync) return '';
+    var ui = DS.ui;
+    var status = DS.sync.status();
+    var label = status.ready ? 'Verbunden'
+      : status.permissionDenied ? 'Regeln fehlen'
+      : status.disabled ? 'Lokal'
+      : 'Verbinde…';
+    var pill = status.ready ? 'status-pill--ready'
+      : (status.permissionDenied ? 'status-pill--warn' : 'status-pill--idle');
+    var uid = status.uid ? status.uid.slice(0, 8) + '…' : '—';
+    var pending = status.pendingEvents ? status.pendingEvents + ' ausstehend' : '';
+    var error = status.lastError
+      ? '<div class="sync-error">' + ui.esc(status.lastError) + '</div>'
+      : '';
+
+    return '<div class="card card--pad sync-card">' +
+      '<div class="sync-card__head">' +
+        '<b>Kurs-Datenbank</b>' +
+        '<span class="status-pill ' + pill + '">' + label + '</span>' +
+      '</div>' +
+      '<div class="sync-row">Geräte-ID: <b>' + ui.esc(uid) + '</b></div>' +
+      '<div class="sync-row">Zuletzt synchronisiert: <b>' + formatClock(status.lastSyncAt) + '</b></div>' +
+      '<div class="sync-row">Aktive Zeit: <b>' +
+        Math.floor((status.activeMs || 0) / 60000) + ' Min</b>' +
+        (pending ? ' · ' + ui.esc(pending) : '') + '</div>' +
+      '<div class="sync-row">Speicherort: Firestore <b>webUsers</b> · <b>webUsage</b> · <b>webStats</b></div>' +
+      error +
+      '<button type="button" class="btn btn-outline btn-block mt-10" data-action="sync-now"' +
+        (status.disabled ? ' disabled' : '') + '>JETZT SYNCHRONISIEREN</button>' +
+      '</div>';
   }
 
   function render(root) {
@@ -5326,6 +5446,9 @@ window.DS.CONTENT = {
           '<span class="switch' + (freeMode ? ' is-on' : '') + '" aria-hidden="true"><i></i></span>' +
         '</button>' +
 
+        '<h2 class="section-title">Kurs-Datenbank</h2>' +
+        syncCardHtml() +
+
         '<h2 class="section-title">App-Optionen</h2>' +
         '<button type="button" class="card option-row option-row--danger" data-action="reset">' +
           '<span class="icon-tile icon-tile--danger">' + ui.icon('file', 22) + '</span>' +
@@ -5334,7 +5457,8 @@ window.DS.CONTENT = {
         '</button>' +
         '<div class="card option-row option-row--info">' +
           '<span class="icon-tile">' + ui.icon('info', 22) + '</span>' +
-          '<span class="option-row__text"><b>Web-Version</b>' +
+          '<span class="option-row__text"><b>Web-Version · Build ' +
+            ui.esc(DS.BUILD || 'dev') + '</b>' +
             '<span class="muted small">' + ui.esc(syncNote()) + '</span></span>' +
         '</div>' +
       '</div>';
@@ -5349,6 +5473,20 @@ window.DS.CONTENT = {
       ui.toast(next ? 'Freier Modus aktiviert' : 'Lernpfad-Modus aktiviert');
       DS.app.rerender();
     });
+
+    var syncNow = root.querySelector('[data-action="sync-now"]');
+    if (syncNow && DS.sync) {
+      syncNow.addEventListener('click', function () {
+        syncNow.disabled = true;
+        DS.sync.retry().then(function () {
+          var status = DS.sync.status();
+          ui.toast(status.ready ? 'Synchronisiert'
+            : status.permissionDenied ? 'Datenbankregeln fehlen'
+            : 'Noch keine Verbindung');
+          DS.app.rerender();
+        });
+      });
+    }
 
     var reset = root.querySelector('[data-action="reset"]');
     if (reset) reset.addEventListener('click', openResetModal);

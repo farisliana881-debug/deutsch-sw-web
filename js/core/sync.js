@@ -32,6 +32,11 @@
   var heartbeatTimer = null;
   var flushChain = Promise.resolve();
   var pendingEvents = [];
+  var lastError = '';
+  var lastSyncAt = 0;
+  var retryTimer = null;
+  var retryAttempts = 0;
+  var listenersBound = false;
 
   function lsGet(key) {
     try { return window.localStorage.getItem(key); } catch (_) { return null; }
@@ -216,6 +221,7 @@
         if (response.status === 403) {
           permissionDenied = true;
           ready = false;
+          lastError = 'Firestore rules deny writes';
           warnOnce('Firestore rules deny writes. Publish the web rules block in the Firebase console.');
           return null;
         }
@@ -338,6 +344,8 @@
         auth.firstSyncDone = true;
         saveAuth();
       }
+      lastError = '';
+      lastSyncAt = Date.now();
       if (delta <= 0) return null;
       return commitTransforms(statsEntries({ totalActiveMs: delta })).then(function () {
         pendingActiveMs = Math.max(0, pendingActiveMs - delta);
@@ -349,6 +357,7 @@
     flushChain = flushChain.then(function () {
       return flush(keepalive);
     }).catch(function (error) {
+      lastError = error.message;
       warnOnce('flush failed: ' + error.message);
     });
     return flushChain;
@@ -452,6 +461,7 @@
     }).then(function () {
       return queueFlush();
     }).catch(function (error) {
+      lastError = error.message;
       warnOnce('event failed: ' + error.message);
     });
   }
@@ -474,28 +484,69 @@
     return event('tutorial_completed', {});
   }
 
+  function bindListeners() {
+    if (listenersBound) return;
+    listenersBound = true;
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    heartbeatTimer = window.setInterval(tick, HEARTBEAT_MS);
+  }
+
+  function scheduleRetry() {
+    if (retryTimer || disabled) return;
+    retryAttempts++;
+    var delay = Math.min(60000, 5000 * Math.pow(2, Math.min(retryAttempts - 1, 4)));
+    retryTimer = window.setTimeout(function () {
+      retryTimer = null;
+      attemptConnect();
+    }, delay);
+  }
+
+  function attemptConnect() {
+    if (disabled) return Promise.resolve();
+    return ensureAuth().then(function () {
+      ready = true;
+      permissionDenied = false;
+      lastError = '';
+      retryAttempts = 0;
+      lastTick = Date.now();
+      return onSessionStart().then(drainPendingEvents);
+    }).then(function () {
+      if (ready) lastSyncAt = Date.now();
+    }).catch(function (error) {
+      ready = false;
+      lastError = error.message;
+      warnOnce('sync failed: ' + error.message);
+      if (!permissionDenied) scheduleRetry();
+    });
+  }
+
+  function retry() {
+    if (disabled) return Promise.resolve();
+    if (retryTimer) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (permissionDenied) {
+      permissionDenied = false;
+      ready = false;
+    }
+    return ready ? queueFlush() : attemptConnect();
+  }
+
   function init() {
     if (started) return Promise.resolve();
     started = true;
     if (!CFG || !CFG.apiKey || !CFG.projectId || typeof window.fetch !== 'function') {
       disabled = true;
+      lastError = 'Firebase sync unavailable in this browser';
       return Promise.resolve();
     }
     activeMs = Number(lsGet(ACTIVE_KEY) || 0) || 0;
     sessionId = uuid();
     sessionMs = 0;
-
-    return ensureAuth().then(function () {
-      ready = true;
-      lastTick = Date.now();
-      document.addEventListener('visibilitychange', onVisibilityChange);
-      window.addEventListener('pagehide', onPageHide);
-      heartbeatTimer = window.setInterval(tick, HEARTBEAT_MS);
-      return onSessionStart().then(drainPendingEvents);
-    }).catch(function (error) {
-      disabled = true;
-      warnOnce('disabled: ' + error.message);
-    });
+    bindListeners();
+    return attemptConnect();
   }
 
   function status() {
@@ -503,13 +554,19 @@
       ready: ready,
       disabled: disabled,
       permissionDenied: permissionDenied,
-      uid: auth ? auth.uid : null
+      uid: auth ? auth.uid : null,
+      lastError: lastError,
+      lastSyncAt: lastSyncAt,
+      pendingEvents: pendingEvents.length,
+      activeMs: activeMs,
+      sessionMs: sessionMs
     };
   }
 
   DS.sync = {
     init: init,
     status: status,
+    retry: retry,
     tutorialCompleted: tutorialCompleted,
     markTutorialCompleted: markTutorialCompleted,
     lessonCompleted: function (details) { return event('lesson_completed', details); },

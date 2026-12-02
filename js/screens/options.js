@@ -41,7 +41,50 @@
     var status = DS.sync.status();
     if (status.ready) return 'Keine Anmeldung nötig. Fortschritt und Nutzungszeit werden mit der Kurs-Datenbank geteilt.';
     if (status.permissionDenied) return 'Die Datenbankregeln fehlen noch. Dein Fortschritt bleibt vorerst lokal.';
-    return 'Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.';
+    if (status.disabled) return 'Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.';
+    return 'Verbindung zur Kurs-Datenbank wird hergestellt.';
+  }
+
+  function formatClock(timestamp) {
+    if (!timestamp) return 'noch nicht';
+    try {
+      return new Date(timestamp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    } catch (_) {
+      return 'noch nicht';
+    }
+  }
+
+  function syncCardHtml() {
+    if (!DS.sync) return '';
+    var ui = DS.ui;
+    var status = DS.sync.status();
+    var label = status.ready ? 'Verbunden'
+      : status.permissionDenied ? 'Regeln fehlen'
+      : status.disabled ? 'Lokal'
+      : 'Verbinde…';
+    var pill = status.ready ? 'status-pill--ready'
+      : (status.permissionDenied ? 'status-pill--warn' : 'status-pill--idle');
+    var uid = status.uid ? status.uid.slice(0, 8) + '…' : '—';
+    var pending = status.pendingEvents ? status.pendingEvents + ' ausstehend' : '';
+    var error = status.lastError
+      ? '<div class="sync-error">' + ui.esc(status.lastError) + '</div>'
+      : '';
+
+    return '<div class="card card--pad sync-card">' +
+      '<div class="sync-card__head">' +
+        '<b>Kurs-Datenbank</b>' +
+        '<span class="status-pill ' + pill + '">' + label + '</span>' +
+      '</div>' +
+      '<div class="sync-row">Geräte-ID: <b>' + ui.esc(uid) + '</b></div>' +
+      '<div class="sync-row">Zuletzt synchronisiert: <b>' + formatClock(status.lastSyncAt) + '</b></div>' +
+      '<div class="sync-row">Aktive Zeit: <b>' +
+        Math.floor((status.activeMs || 0) / 60000) + ' Min</b>' +
+        (pending ? ' · ' + ui.esc(pending) : '') + '</div>' +
+      '<div class="sync-row">Speicherort: Firestore <b>webUsers</b> · <b>webUsage</b> · <b>webStats</b></div>' +
+      error +
+      '<button type="button" class="btn btn-outline btn-block mt-10" data-action="sync-now"' +
+        (status.disabled ? ' disabled' : '') + '>JETZT SYNCHRONISIEREN</button>' +
+      '</div>';
   }
 
   function render(root) {
@@ -82,6 +125,9 @@
           '<span class="switch' + (freeMode ? ' is-on' : '') + '" aria-hidden="true"><i></i></span>' +
         '</button>' +
 
+        '<h2 class="section-title">Kurs-Datenbank</h2>' +
+        syncCardHtml() +
+
         '<h2 class="section-title">App-Optionen</h2>' +
         '<button type="button" class="card option-row option-row--danger" data-action="reset">' +
           '<span class="icon-tile icon-tile--danger">' + ui.icon('file', 22) + '</span>' +
@@ -90,7 +136,8 @@
         '</button>' +
         '<div class="card option-row option-row--info">' +
           '<span class="icon-tile">' + ui.icon('info', 22) + '</span>' +
-          '<span class="option-row__text"><b>Web-Version</b>' +
+          '<span class="option-row__text"><b>Web-Version · Build ' +
+            ui.esc(DS.BUILD || 'dev') + '</b>' +
             '<span class="muted small">' + ui.esc(syncNote()) + '</span></span>' +
         '</div>' +
       '</div>';
@@ -105,6 +152,20 @@
       ui.toast(next ? 'Freier Modus aktiviert' : 'Lernpfad-Modus aktiviert');
       DS.app.rerender();
     });
+
+    var syncNow = root.querySelector('[data-action="sync-now"]');
+    if (syncNow && DS.sync) {
+      syncNow.addEventListener('click', function () {
+        syncNow.disabled = true;
+        DS.sync.retry().then(function () {
+          var status = DS.sync.status();
+          ui.toast(status.ready ? 'Synchronisiert'
+            : status.permissionDenied ? 'Datenbankregeln fehlen'
+            : 'Noch keine Verbindung');
+          DS.app.rerender();
+        });
+      });
+    }
 
     var reset = root.querySelector('[data-action="reset"]');
     if (reset) reset.addEventListener('click', openResetModal);
