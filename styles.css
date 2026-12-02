@@ -828,11 +828,15 @@ b { font-weight: 700; }
   inset: 0;
   z-index: 70;
   overflow: hidden;
+  /* Let touch/wheel gestures reach #screen so the page can be scrolled. Taps
+     are blocked separately by the tour's capture listener. */
+  pointer-events: none;
 }
 .tour-scrim {
   position: absolute;
   background: rgba(0, 0, 0, .62);
   z-index: 0;
+  pointer-events: none;
 }
 .tour-scrim--full { inset: 0; }
 .tour-highlight {
@@ -842,7 +846,7 @@ b { font-weight: 700; }
   z-index: 1;
   pointer-events: none;
 }
-.tour-hit { position: absolute; inset: 0; z-index: 2; background: transparent; }
+.tour-hit { position: absolute; inset: 0; z-index: 2; background: transparent; pointer-events: none; }
 
 .tour-card {
   position: absolute;
@@ -854,6 +858,10 @@ b { font-weight: 700; }
   border-radius: 18px;
   padding: 16px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, .22);
+  pointer-events: auto;
+  max-height: 42vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .tour-card.is-bottom { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .tour-card.is-top { top: 16px; }

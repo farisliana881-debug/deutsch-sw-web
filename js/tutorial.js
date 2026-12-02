@@ -138,13 +138,92 @@
     if (!rect) return '<div class="tour-scrim tour-scrim--full"></div>';
     var height = minZero(rect.bottom - rect.top);
     return (
-      '<div class="tour-scrim" style="left:0;top:0;right:0;height:' + rect.top + 'px"></div>' +
-      '<div class="tour-scrim" style="left:0;right:0;top:' + rect.bottom + 'px;bottom:0"></div>' +
-      '<div class="tour-scrim" style="left:0;top:' + rect.top + 'px;width:' + rect.left + 'px;height:' + height + 'px"></div>' +
-      '<div class="tour-scrim" style="left:' + rect.right + 'px;right:0;top:' + rect.top + 'px;height:' + height + 'px"></div>' +
-      '<div class="tour-highlight" style="left:' + rect.left + 'px;top:' + rect.top + 'px;width:' +
-        minZero(rect.right - rect.left) + 'px;height:' + height + 'px"></div>'
+      '<div class="tour-scrim" data-panel="top" style="left:0;top:0;right:0;height:' + rect.top + 'px"></div>' +
+      '<div class="tour-scrim" data-panel="bottom" style="left:0;right:0;top:' + rect.bottom + 'px;bottom:0"></div>' +
+      '<div class="tour-scrim" data-panel="left" style="left:0;top:' + rect.top + 'px;width:' + rect.left + 'px;height:' + height + 'px"></div>' +
+      '<div class="tour-scrim" data-panel="right" style="left:' + rect.right + 'px;right:0;top:' + rect.top + 'px;height:' + height + 'px"></div>' +
+      '<div class="tour-highlight" data-highlight style="left:' + rect.left + 'px;top:' + rect.top +
+        'px;width:' + minZero(rect.right - rect.left) + 'px;height:' + height + 'px"></div>'
     );
+  }
+
+  /**
+   * Recomputes the spotlight and card side after a scroll or resize without
+   * rebuilding the card, so manual scrolling stays smooth and buttons remain
+   * interactive.
+   */
+  function updateOverlayGeometry() {
+    if (!overlay || !active || tableDemoOpen) return;
+    var root = shell();
+    var step = STEPS[index];
+    if (!root || !step) return;
+    var card = overlay.querySelector('.tour-card');
+    if (!card) return;
+    var rect = anchorRect(step);
+
+    if (!rect) {
+      card.style.maxHeight = '';
+      card.classList.remove('is-top');
+      card.classList.add('is-bottom');
+      return;
+    }
+
+    var highlight = overlay.querySelector('[data-highlight]');
+    var topPanel = overlay.querySelector('[data-panel="top"]');
+    var bottomPanel = overlay.querySelector('[data-panel="bottom"]');
+    var leftPanel = overlay.querySelector('[data-panel="left"]');
+    var rightPanel = overlay.querySelector('[data-panel="right"]');
+    if (!highlight || !topPanel || !bottomPanel || !leftPanel || !rightPanel) return;
+
+    // Put the card in the larger free area and cap its height to that area, so
+    // it does not cover the highlighted element on small screens. The card
+    // scrolls internally if its content is taller.
+    var navHeight = 96;
+    var margin = 16;
+    var spaceTop = Math.max(0, rect.top - margin);
+    var spaceBottom = Math.max(0, root.clientHeight - rect.bottom - navHeight - margin);
+    var placeTop = spaceTop >= spaceBottom;
+    var available = placeTop ? spaceTop : spaceBottom;
+    var capped = Math.max(140, Math.min(Math.floor(root.clientHeight * 0.42), available));
+    card.style.maxHeight = capped + 'px';
+    card.classList.toggle('is-top', placeTop);
+    card.classList.toggle('is-bottom', !placeTop);
+
+    // If the target is larger than the free area (for example the whole
+    // material list), shrink the spotlight hole so the tooltip never covers the
+    // part that is actually highlighted. The screen can still be scrolled.
+    var cardHeight = card.offsetHeight || capped;
+    var visible = {
+      left: rect.left,
+      right: rect.right,
+      top: rect.top,
+      bottom: rect.bottom
+    };
+    if (placeTop) {
+      var cardBottom = 16 + cardHeight;
+      if (visible.top < cardBottom + 8 && cardBottom + 8 < visible.bottom - 4) {
+        visible.top = cardBottom + 8;
+      }
+    } else {
+      var cardTop = root.clientHeight - navHeight - cardHeight;
+      if (visible.bottom > cardTop - 8 && cardTop - 8 > visible.top + 4) {
+        visible.bottom = cardTop - 8;
+      }
+    }
+
+    var height = minZero(visible.bottom - visible.top);
+    highlight.style.left = visible.left + 'px';
+    highlight.style.top = visible.top + 'px';
+    highlight.style.width = minZero(visible.right - visible.left) + 'px';
+    highlight.style.height = height + 'px';
+    topPanel.style.height = visible.top + 'px';
+    bottomPanel.style.top = visible.bottom + 'px';
+    leftPanel.style.top = visible.top + 'px';
+    leftPanel.style.width = visible.left + 'px';
+    leftPanel.style.height = height + 'px';
+    rightPanel.style.left = visible.right + 'px';
+    rightPanel.style.top = visible.top + 'px';
+    rightPanel.style.height = height + 'px';
   }
 
   function renderOverlay() {
@@ -156,7 +235,6 @@
     if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
 
     var rect = anchorRect(step);
-    var atTop = !!rect && ((rect.top + rect.bottom) / 2) > root.clientHeight * 0.45;
     var isLast = index === STEPS.length - 1;
     var label = isLast ? 'ÜBUNG STARTEN'
       : step.id === 'MATERIAL_TABLE' ? 'TABELLE ÖFFNEN'
@@ -168,7 +246,7 @@
     overlay.innerHTML =
       panelHtml(rect) +
       '<div class="tour-hit" aria-hidden="true"></div>' +
-      '<div class="tour-card ' + (atTop ? 'is-top' : 'is-bottom') + '" role="dialog" aria-modal="true">' +
+      '<div class="tour-card is-bottom" role="dialog" aria-modal="true">' +
         '<div class="tour-card__top">' + dotsHtml() +
           '<button type="button" class="tour-close" data-tour-close aria-label="Tour schließen">✕</button>' +
         '</div>' +
@@ -182,6 +260,7 @@
     overlay.querySelector('[data-tour-next]').addEventListener('click', next);
     overlay.querySelector('[data-tour-close]').addEventListener('click', skip);
     overlay.querySelector('[data-tour-skip]').addEventListener('click', skip);
+    updateOverlayGeometry();
   }
 
   function schedulePosition() {
@@ -189,7 +268,7 @@
     if (positionFrame != null) return;
     positionFrame = window.requestAnimationFrame(function () {
       positionFrame = null;
-      if (active && !tableDemoOpen) renderOverlay();
+      updateOverlayGeometry();
     });
   }
 
@@ -209,6 +288,21 @@
     if (event.key === 'Escape' && active) skip();
   }
 
+  /**
+   * Blocks taps on the real app while the tour runs, but leaves touches free to
+   * scroll the screen underneath. The tour card and the table dialog still work.
+   */
+  function blockBackgroundClick(event) {
+    if (!active) return;
+    var target = event.target;
+    if (target && target.closest &&
+        (target.closest('.tutorial-overlay') || target.closest('#modal-root'))) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   function onUnexpectedHashChange() {
     if (!active) return;
     if (window.location.hash !== expectedHash) {
@@ -218,6 +312,7 @@
       removeOverlay();
       unbindPositionListeners();
       document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('click', blockBackgroundClick, true);
       window.removeEventListener('hashchange', onUnexpectedHashChange);
     }
   }
@@ -280,6 +375,7 @@
     DS.app.resetTutorialDone();
     bindPositionListeners();
     document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('click', blockBackgroundClick, true);
     window.addEventListener('hashchange', onUnexpectedHashChange);
     goToStep(0);
   }
@@ -299,6 +395,7 @@
     removeOverlay();
     unbindPositionListeners();
     document.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('click', blockBackgroundClick, true);
     window.removeEventListener('hashchange', onUnexpectedHashChange);
     DS.app.startTutorialPractice();
   }
@@ -310,6 +407,7 @@
     removeOverlay();
     unbindPositionListeners();
     document.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('click', blockBackgroundClick, true);
     window.removeEventListener('hashchange', onUnexpectedHashChange);
     DS.router.go('#/home', true);
   }
