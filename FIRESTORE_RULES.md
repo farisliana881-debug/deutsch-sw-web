@@ -4,7 +4,8 @@ The web app writes to four Firestore collections in the `kenwdsw` database:
 
 | Collection | Contents |
 |---|---|
-| `webUsers/{uid}` | One progress snapshot per anonymous browser: nickname, group, XP, lessons, ladders, tutorial flag, total active time, session time, last activity, and the current `liveSession` (lesson, question index, hearts, score). |
+| `webUsers/{uid}` | One progress snapshot per anonymous browser: nickname, group, XP, lessons, ladders, tutorial flag, active time in seconds and `mm:ss`, last activity, and the current `liveSession` (lesson, question index, hearts, score). |
+| `webPeople/{nickname_group_uid}` | Readable mirror keyed by nickname/group with the same progress summary and live session, so the console can be scanned by name instead of device ID. |
 | `webUsage/{eventId}` | Append-only events: `app_open`, `tutorial_started`, `tutorial_completed`, `lesson_completed`, `challenge_completed`, `profile_updated`, `progress_reset`. |
 | `webStats/global` | Aggregate counters: `totalUsers`, `totalSessions`, `totalActiveMs`, `lessonsCompleted`, `tutorialStarts`, `tutorialCompletions`, `challengeCompletions`, `xpEarned`, `answersSubmitted`, `correctAnswers`, `typos`. |
 | `webGroups/{groupKey}` | The same counters per nickname group, plus the display name in `group`. |
@@ -24,6 +25,11 @@ separate from the existing `lessons` and `users` data.
     match /webUsers/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /webPeople/{docId} {
+      allow read: if false;
+      allow create, update: if request.auth != null;
     }
 
     match /webUsage/{eventId} {
@@ -63,7 +69,11 @@ Open **Firebase Console → Firestore Database → Data**:
 - `webUsers` — each participant’s latest progress snapshot and screen time.
 - `webUsage` — the event stream, newest by `at`.
 
-`totalActiveMs` is active visible time in milliseconds (15-second heartbeats,
-tab-hidden time excluded). `sessionMs` is the current page session’s active time.
+Active time is stored as `totalActiveSeconds` / `sessionSeconds` plus the
+formatted `totalActiveTime` / `sessionTime` (`mm:ss`). Older documents may still
+carry the legacy millisecond fields; the CSV exporter reads both.
 `liveSession` is rewritten after every answer; it disappears when a lesson ends
 or is left. Counters and user snapshots update automatically — no sync button.
+
+`webPeople` is a readable convenience mirror. If its rule is not published yet,
+the main sync keeps working and only the mirror documents are skipped.

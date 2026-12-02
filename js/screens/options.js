@@ -69,16 +69,20 @@
     var error = status.lastError
       ? '<div class="sync-error">' + ui.esc(status.lastError) + '</div>'
       : '';
+    var progress = DS.store.progress();
+    var participant = (progress.username || 'Gast') +
+      (progress.group ? ' · ' + progress.group : '');
 
     return '<div class="card card--pad sync-card">' +
       '<div class="sync-card__head">' +
         '<b>Kurs-Datenbank</b>' +
         '<span class="status-pill ' + pill + '">' + label + '</span>' +
       '</div>' +
+      '<div class="sync-row">Teilnehmer: <b>' + ui.esc(participant) + '</b></div>' +
       '<div class="sync-row">Geräte-ID: <b>' + ui.esc(uid) + '</b></div>' +
       '<div class="sync-row">Zuletzt synchronisiert: <b>' + formatClock(status.lastSyncAt) + '</b></div>' +
-      '<div class="sync-row">Aktive Zeit: <b>' +
-        Math.floor((status.activeMs || 0) / 60000) + ' Min</b>' +
+      '<div class="sync-row">Aktive Zeit: <b>' + ui.esc(status.activeTime || '0:00') + '</b>' +
+        ' · Sitzung <b>' + ui.esc(status.sessionTime || '0:00') + '</b>' +
         (pending ? ' · ' + ui.esc(pending) : '') + '</div>' +
       '<div class="sync-row">Speicherort: Firestore <b>webUsers</b> · <b>webUsage</b> · <b>webStats</b></div>' +
       '<div class="sync-row sync-auto">Automatisch: alle 15 s, nach jeder Antwort und beim Verlassen der Seite</div>' +

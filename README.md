@@ -135,11 +135,14 @@ Behavioural parity notes:
   is also written to Firestore under an anonymous user ID, with the nickname and
   group supplied on first run.
 - Active screen time is counted while the tab is visible, with a 15-second
-  heartbeat and tab-hidden time excluded. It is written per user and aggregated
-  into `webStats/global` and per-group documents.
+  heartbeat and tab-hidden time excluded. It is stored as seconds plus a
+  formatted `mm:ss` value, per user and in the aggregate documents.
 - Sync is automatic: after every answer (`liveSession`), every 15 seconds, on
   lesson/tutorial completion, when the tab is hidden, and when the page closes.
   There is no manual sync button; transient failures retry automatically.
+- `webPeople/{nickname_group_uid}` is a readable mirror of each participant for
+  the Firebase console. It is optional: if its rule is not published, the main
+  sync continues and only the mirror is skipped.
 - The tutorial is a nine-step spotlight over the real Home, Material, Aufgaben
   and Options screens, including the live table dialog. Practice runs the seven
   fixed questions in order, in free mode with 0 XP; it never writes progress.
@@ -185,6 +188,27 @@ Before data can be written, publish the rules in
 works locally and shows a notice on Options if the rules are not published yet.
 There is no custom stats dashboard: the numbers are read in
 **Firebase Console → Firestore Database → Data**.
+
+## CSV export
+
+Study data can be exported to separated CSV files (UTF-8 with BOM, Excel-ready):
+
+```powershell
+npm install --prefix tools firebase-tools
+node tools/export_firestore_csv.js
+```
+
+The Firebase CLI must be logged in (`npx firebase-tools login`). Output goes to
+`exports/`:
+
+- `web_users.csv` — one row per device: nickname, group, XP, progress, active
+  time in seconds and `mm:ss`, live session
+- `web_people.csv` — readable-name mirror, when the `webPeople` rule is published
+- `web_usage.csv` — every event, sorted by time
+- `web_stats.csv` — global and per-group totals
+
+These files are local only and are never part of `web/` or the deployed site.
+They contain nicknames and group names, so treat them as study data.
 
 ## Tutorial
 

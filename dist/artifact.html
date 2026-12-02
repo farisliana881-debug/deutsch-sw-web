@@ -2838,7 +2838,7 @@ window.DS.CONTENT = {
  */
 (function (DS) {
   'use strict';
-  DS.BUILD = '20261202-8';
+  DS.BUILD = '20261202-9';
   DS.FIREBASE_CONFIG = {
     apiKey: 'AIzaSyBQElG_0g9Asrpl-iNykGcw2JAi9Nt9ris',
     authDomain: 'deutsch-sw-learn.firebaseapp.com',
@@ -2893,6 +2893,7 @@ window.DS.CONTENT = {
   var retryTimer = null;
   var retryAttempts = 0;
   var listenersBound = false;
+  var peopleDenied = false;
 
   function lsGet(key) {
     try { return window.localStorage.getItem(key); } catch (_) { return null; }
@@ -2937,6 +2938,64 @@ window.DS.CONTENT = {
       .replace(/^_+|_+$/g, '')
       .slice(0, 48);
     return key || 'ohne_gruppe';
+  }
+
+  function formatDuration(seconds) {
+    var total = Math.max(0, Math.floor(seconds || 0));
+    var minutes = Math.floor(total / 60);
+    var rest = total % 60;
+    return minutes + ':' + String(rest).padStart(2, '0');
+  }
+
+  function safeKey(value) {
+    return (value || '').toLowerCase()
+      .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+      .replace(/ß/g, 'ss')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24) || 'gast';
+  }
+
+  function peopleKey() {
+    var progress = DS.store.progress();
+    return safeKey(progress.username) + '_' + safeKey(progress.group) + '_' +
+      (auth ? auth.uid.slice(0, 6).toLowerCase() : 'unknown');
+  }
+
+  function peopleFields(extra) {
+    var progress = DS.store.progress();
+    var now = Date.now();
+    var activeSeconds = Math.floor(activeMs / 1000);
+    var sessionSeconds = Math.floor(sessionMs / 1000);
+    var fields = {
+      nickname: progress.username || '',
+      group: progress.group || '',
+      groupKey: groupKey(),
+      uid: auth ? auth.uid : '',
+      xp: progress.xp || 0,
+      lessonsCompleted: progress.lessonsCompleted || 0,
+      exercisesCompleted: progress.exercisesCompleted || 0,
+      overallAccuracy: progress.overallAccuracy || 0,
+      streak: progress.streak || 0,
+      totalActiveSeconds: activeSeconds,
+      totalActiveTime: formatDuration(activeSeconds),
+      sessionSeconds: sessionSeconds,
+      sessionTime: formatDuration(sessionSeconds),
+      tutorialCompleted: tutorialCompleted(),
+      lastActiveAt: now,
+      updatedAt: now
+    };
+    if (extra) Object.keys(extra).forEach(function (key) { fields[key] = extra[key]; });
+    return fields;
+  }
+
+  function writePeople(extra) {
+    if (!ready || !auth || peopleDenied) return Promise.resolve(null);
+    var fields = peopleFields(extra);
+    return patchQuiet('webPeople/' + encodeURIComponent(peopleKey()), fields, Object.keys(fields))
+      .catch(function (error) {
+        warnOnce('readable-name mirror failed: ' + error.message);
+      });
   }
 
   function firestoreUrl(path) {
@@ -3057,7 +3116,7 @@ window.DS.CONTENT = {
     return fields;
   }
 
-  function firestoreRequest(method, path, body, keepalive) {
+  function firestoreRequest(method, path, body, keepalive, quietForbidden) {
     if (!auth) return Promise.resolve(null);
     var options = {
       method: method,
@@ -3079,6 +3138,12 @@ window.DS.CONTENT = {
           });
         }
         if (response.status === 403) {
+          // The optional webPeople mirror is allowed to fail without taking the
+          // main per-user sync down. Stop retrying it until the next reload.
+          if (quietForbidden) {
+            peopleDenied = true;
+            return null;
+          }
           permissionDenied = true;
           ready = false;
           lastError = 'Firestore rules deny writes';
@@ -3103,6 +3168,14 @@ window.DS.CONTENT = {
       return 'updateMask.fieldPaths=' + encodeURIComponent(field);
     }).join('&');
     return firestoreRequest('PATCH', path + (query ? '?' + query : ''), { fields: fsFields(fields) });
+  }
+
+  function patchQuiet(path, fields, mask) {
+    var query = (mask || Object.keys(fields)).map(function (field) {
+      return 'updateMask.fieldPaths=' + encodeURIComponent(field);
+    }).join('&');
+    return firestoreRequest('PATCH', path + (query ? '?' + query : ''),
+      { fields: fsFields(fields) }, false, true);
   }
 
   function commitTransforms(entries) {
@@ -3183,8 +3256,10 @@ window.DS.CONTENT = {
       overallAccuracy: progress.overallAccuracy || 0,
       streak: progress.streak || 0,
       tutorialCompleted: tutorialCompleted(),
-      totalActiveMs: activeMs,
-      sessionMs: sessionMs,
+      totalActiveSeconds: Math.floor(activeMs / 1000),
+      totalActiveTime: formatDuration(Math.floor(activeMs / 1000)),
+      sessionSeconds: Math.floor(sessionMs / 1000),
+      sessionTime: formatDuration(Math.floor(sessionMs / 1000)),
       lastActiveAt: now,
       updatedAt: now,
       ladders: progress.ladders || {},
@@ -3198,7 +3273,7 @@ window.DS.CONTENT = {
     if (!ready || !auth) return Promise.resolve(null);
     var fields = snapshotFields();
     var mask = Object.keys(fields);
-    var delta = pendingActiveMs;
+    var deltaSeconds = Math.floor(pendingActiveMs / 1000);
 
     return patch('webUsers/' + encodeURIComponent(auth.uid), fields, mask).then(function (result) {
       if (result === null) return null;
@@ -3208,10 +3283,12 @@ window.DS.CONTENT = {
       }
       lastError = '';
       lastSyncAt = Date.now();
-      if (delta <= 0) return null;
-      return commitTransforms(statsEntries({ totalActiveMs: delta })).then(function () {
-        pendingActiveMs = Math.max(0, pendingActiveMs - delta);
-      });
+      var stats = deltaSeconds > 0
+        ? commitTransforms(statsEntries({ totalActiveSeconds: deltaSeconds })).then(function () {
+            pendingActiveMs = Math.max(0, pendingActiveMs - deltaSeconds * 1000);
+          })
+        : Promise.resolve();
+      return stats.then(function () { return writePeople(); });
     });
   }
 
@@ -3349,6 +3426,8 @@ window.DS.CONTENT = {
       answerState: details.answerState || '',
       exerciseType: details.exerciseType || '',
       startedAt: details.startedAt || 0,
+      sessionSeconds: Math.floor(sessionMs / 1000),
+      sessionTime: formatDuration(Math.floor(sessionMs / 1000)),
       updatedAt: now
     };
     var fields = { liveSession: live, lastActiveAt: now, updatedAt: now };
@@ -3362,6 +3441,8 @@ window.DS.CONTENT = {
       lastSyncAt = now;
       lastError = '';
       return commitTransforms(statsEntries(increments));
+    }).then(function () {
+      return writePeople({ liveSession: live });
     }).catch(function (error) {
       lastError = error.message;
     });
@@ -3374,7 +3455,9 @@ window.DS.CONTENT = {
       liveSession: null,
       lastActiveAt: now,
       updatedAt: now
-    }, ['liveSession', 'lastActiveAt', 'updatedAt']).catch(function (error) {
+    }, ['liveSession', 'lastActiveAt', 'updatedAt']).then(function () {
+      return writePeople({ liveSession: null });
+    }).catch(function (error) {
       lastError = error.message;
     });
   }
@@ -3423,6 +3506,7 @@ window.DS.CONTENT = {
       permissionDenied = false;
       lastError = '';
       retryAttempts = 0;
+      peopleDenied = false;
       lastTick = Date.now();
       notifyStatus();
       return onSessionStart().then(drainPendingEvents);
@@ -3476,7 +3560,11 @@ window.DS.CONTENT = {
       lastSyncAt: lastSyncAt,
       pendingEvents: pendingEvents.length,
       activeMs: activeMs,
-      sessionMs: sessionMs
+      sessionMs: sessionMs,
+      activeSeconds: Math.floor(activeMs / 1000),
+      sessionSeconds: Math.floor(sessionMs / 1000),
+      activeTime: formatDuration(Math.floor(activeMs / 1000)),
+      sessionTime: formatDuration(Math.floor(sessionMs / 1000))
     };
   }
 
@@ -5490,16 +5578,20 @@ window.DS.CONTENT = {
     var error = status.lastError
       ? '<div class="sync-error">' + ui.esc(status.lastError) + '</div>'
       : '';
+    var progress = DS.store.progress();
+    var participant = (progress.username || 'Gast') +
+      (progress.group ? ' · ' + progress.group : '');
 
     return '<div class="card card--pad sync-card">' +
       '<div class="sync-card__head">' +
         '<b>Kurs-Datenbank</b>' +
         '<span class="status-pill ' + pill + '">' + label + '</span>' +
       '</div>' +
+      '<div class="sync-row">Teilnehmer: <b>' + ui.esc(participant) + '</b></div>' +
       '<div class="sync-row">Geräte-ID: <b>' + ui.esc(uid) + '</b></div>' +
       '<div class="sync-row">Zuletzt synchronisiert: <b>' + formatClock(status.lastSyncAt) + '</b></div>' +
-      '<div class="sync-row">Aktive Zeit: <b>' +
-        Math.floor((status.activeMs || 0) / 60000) + ' Min</b>' +
+      '<div class="sync-row">Aktive Zeit: <b>' + ui.esc(status.activeTime || '0:00') + '</b>' +
+        ' · Sitzung <b>' + ui.esc(status.sessionTime || '0:00') + '</b>' +
         (pending ? ' · ' + ui.esc(pending) : '') + '</div>' +
       '<div class="sync-row">Speicherort: Firestore <b>webUsers</b> · <b>webUsage</b> · <b>webStats</b></div>' +
       '<div class="sync-row sync-auto">Automatisch: alle 15 s, nach jeder Antwort und beim Verlassen der Seite</div>' +

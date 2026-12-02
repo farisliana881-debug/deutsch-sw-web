@@ -37,6 +37,7 @@
   var retryTimer = null;
   var retryAttempts = 0;
   var listenersBound = false;
+  var peopleDenied = false;
 
   function lsGet(key) {
     try { return window.localStorage.getItem(key); } catch (_) { return null; }
@@ -81,6 +82,64 @@
       .replace(/^_+|_+$/g, '')
       .slice(0, 48);
     return key || 'ohne_gruppe';
+  }
+
+  function formatDuration(seconds) {
+    var total = Math.max(0, Math.floor(seconds || 0));
+    var minutes = Math.floor(total / 60);
+    var rest = total % 60;
+    return minutes + ':' + String(rest).padStart(2, '0');
+  }
+
+  function safeKey(value) {
+    return (value || '').toLowerCase()
+      .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+      .replace(/ß/g, 'ss')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24) || 'gast';
+  }
+
+  function peopleKey() {
+    var progress = DS.store.progress();
+    return safeKey(progress.username) + '_' + safeKey(progress.group) + '_' +
+      (auth ? auth.uid.slice(0, 6).toLowerCase() : 'unknown');
+  }
+
+  function peopleFields(extra) {
+    var progress = DS.store.progress();
+    var now = Date.now();
+    var activeSeconds = Math.floor(activeMs / 1000);
+    var sessionSeconds = Math.floor(sessionMs / 1000);
+    var fields = {
+      nickname: progress.username || '',
+      group: progress.group || '',
+      groupKey: groupKey(),
+      uid: auth ? auth.uid : '',
+      xp: progress.xp || 0,
+      lessonsCompleted: progress.lessonsCompleted || 0,
+      exercisesCompleted: progress.exercisesCompleted || 0,
+      overallAccuracy: progress.overallAccuracy || 0,
+      streak: progress.streak || 0,
+      totalActiveSeconds: activeSeconds,
+      totalActiveTime: formatDuration(activeSeconds),
+      sessionSeconds: sessionSeconds,
+      sessionTime: formatDuration(sessionSeconds),
+      tutorialCompleted: tutorialCompleted(),
+      lastActiveAt: now,
+      updatedAt: now
+    };
+    if (extra) Object.keys(extra).forEach(function (key) { fields[key] = extra[key]; });
+    return fields;
+  }
+
+  function writePeople(extra) {
+    if (!ready || !auth || peopleDenied) return Promise.resolve(null);
+    var fields = peopleFields(extra);
+    return patchQuiet('webPeople/' + encodeURIComponent(peopleKey()), fields, Object.keys(fields))
+      .catch(function (error) {
+        warnOnce('readable-name mirror failed: ' + error.message);
+      });
   }
 
   function firestoreUrl(path) {
@@ -201,7 +260,7 @@
     return fields;
   }
 
-  function firestoreRequest(method, path, body, keepalive) {
+  function firestoreRequest(method, path, body, keepalive, quietForbidden) {
     if (!auth) return Promise.resolve(null);
     var options = {
       method: method,
@@ -223,6 +282,12 @@
           });
         }
         if (response.status === 403) {
+          // The optional webPeople mirror is allowed to fail without taking the
+          // main per-user sync down. Stop retrying it until the next reload.
+          if (quietForbidden) {
+            peopleDenied = true;
+            return null;
+          }
           permissionDenied = true;
           ready = false;
           lastError = 'Firestore rules deny writes';
@@ -247,6 +312,14 @@
       return 'updateMask.fieldPaths=' + encodeURIComponent(field);
     }).join('&');
     return firestoreRequest('PATCH', path + (query ? '?' + query : ''), { fields: fsFields(fields) });
+  }
+
+  function patchQuiet(path, fields, mask) {
+    var query = (mask || Object.keys(fields)).map(function (field) {
+      return 'updateMask.fieldPaths=' + encodeURIComponent(field);
+    }).join('&');
+    return firestoreRequest('PATCH', path + (query ? '?' + query : ''),
+      { fields: fsFields(fields) }, false, true);
   }
 
   function commitTransforms(entries) {
@@ -327,8 +400,10 @@
       overallAccuracy: progress.overallAccuracy || 0,
       streak: progress.streak || 0,
       tutorialCompleted: tutorialCompleted(),
-      totalActiveMs: activeMs,
-      sessionMs: sessionMs,
+      totalActiveSeconds: Math.floor(activeMs / 1000),
+      totalActiveTime: formatDuration(Math.floor(activeMs / 1000)),
+      sessionSeconds: Math.floor(sessionMs / 1000),
+      sessionTime: formatDuration(Math.floor(sessionMs / 1000)),
       lastActiveAt: now,
       updatedAt: now,
       ladders: progress.ladders || {},
@@ -342,7 +417,7 @@
     if (!ready || !auth) return Promise.resolve(null);
     var fields = snapshotFields();
     var mask = Object.keys(fields);
-    var delta = pendingActiveMs;
+    var deltaSeconds = Math.floor(pendingActiveMs / 1000);
 
     return patch('webUsers/' + encodeURIComponent(auth.uid), fields, mask).then(function (result) {
       if (result === null) return null;
@@ -352,10 +427,12 @@
       }
       lastError = '';
       lastSyncAt = Date.now();
-      if (delta <= 0) return null;
-      return commitTransforms(statsEntries({ totalActiveMs: delta })).then(function () {
-        pendingActiveMs = Math.max(0, pendingActiveMs - delta);
-      });
+      var stats = deltaSeconds > 0
+        ? commitTransforms(statsEntries({ totalActiveSeconds: deltaSeconds })).then(function () {
+            pendingActiveMs = Math.max(0, pendingActiveMs - deltaSeconds * 1000);
+          })
+        : Promise.resolve();
+      return stats.then(function () { return writePeople(); });
     });
   }
 
@@ -493,6 +570,8 @@
       answerState: details.answerState || '',
       exerciseType: details.exerciseType || '',
       startedAt: details.startedAt || 0,
+      sessionSeconds: Math.floor(sessionMs / 1000),
+      sessionTime: formatDuration(Math.floor(sessionMs / 1000)),
       updatedAt: now
     };
     var fields = { liveSession: live, lastActiveAt: now, updatedAt: now };
@@ -506,6 +585,8 @@
       lastSyncAt = now;
       lastError = '';
       return commitTransforms(statsEntries(increments));
+    }).then(function () {
+      return writePeople({ liveSession: live });
     }).catch(function (error) {
       lastError = error.message;
     });
@@ -518,7 +599,9 @@
       liveSession: null,
       lastActiveAt: now,
       updatedAt: now
-    }, ['liveSession', 'lastActiveAt', 'updatedAt']).catch(function (error) {
+    }, ['liveSession', 'lastActiveAt', 'updatedAt']).then(function () {
+      return writePeople({ liveSession: null });
+    }).catch(function (error) {
       lastError = error.message;
     });
   }
@@ -567,6 +650,7 @@
       permissionDenied = false;
       lastError = '';
       retryAttempts = 0;
+      peopleDenied = false;
       lastTick = Date.now();
       notifyStatus();
       return onSessionStart().then(drainPendingEvents);
@@ -620,7 +704,11 @@
       lastSyncAt: lastSyncAt,
       pendingEvents: pendingEvents.length,
       activeMs: activeMs,
-      sessionMs: sessionMs
+      sessionMs: sessionMs,
+      activeSeconds: Math.floor(activeMs / 1000),
+      sessionSeconds: Math.floor(sessionMs / 1000),
+      activeTime: formatDuration(Math.floor(activeMs / 1000)),
+      sessionTime: formatDuration(Math.floor(sessionMs / 1000))
     };
   }
 
