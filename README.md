@@ -1,0 +1,134 @@
+# Deutsch.SW — Web Version
+
+A browser replica of the Deutsch.SW Android app for tutorial and user-testing
+sessions. No installation, no backend, no account: open it in any modern browser
+on a phone or desktop.
+
+The **in-app tutorial is intentionally not included** yet — the Android tutorial
+is still being designed. The rest of the app is complete: Home, Aufgaben (12
+lessons × 5 levels + exam), Lernmaterial, Exercise (all generated question
+types), Results, Problemlösen, Options and Profile.
+
+## Run it
+
+From the repository root:
+
+```powershell
+python -m http.server 8000 --directory web
+```
+
+Open <http://localhost:8000/>. For the checks page, open
+<http://localhost:8000/tests.html>.
+
+The site uses only relative paths and classic scripts, so the same `web/` folder
+can be hosted on GitHub Pages, Netlify, an S3 bucket, or opened directly from
+disk. (Opening from `file://` works too; if the browser blocks storage, the app
+falls back to in-memory progress and says so on the Options screen.)
+
+## Single-file bundle
+
+The shareable link is published from a self-contained page with CSS, JS and
+content inlined:
+
+```powershell
+python -X utf8 tools\bundle_web.py
+```
+
+Output: `web/dist/index.html` (~330 KB) and `web/dist/artifact.html` (the same
+bundle as a fragment for hosts that supply their own document skeleton). Both
+work offline and in sandboxed viewers. The shareable Artifact link is published
+from `artifact.html`.
+
+## Content export
+
+All content comes from the Android Kotlin data and is exported, not hand-copied.
+
+Primary route (compiles the pure Kotlin data files with the Android Studio
+Kotlin compiler, bypassing the broken Gradle build):
+
+```powershell
+$kotlinc = "C:\Program Files\Android\Android Studio\plugins\Kotlin\kotlinc\bin\kotlinc.bat"
+$src = @(
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\models\Models.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\content\LessonBank.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\content\LessonCatalog.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\content\LessonLevels.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\content\GrammarMaterials.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\scoring\Scoring.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\vocab\AnswerNormalizer.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\vocab\ThemeCatalog.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\vocab\VocabTheme.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\vocab\VocabThemes.kt",
+  "app\src\main\kotlin\com\kenw\deutschswlearn\data\vocab\Names.kt",
+  "tools\web_export\Export.kt"
+)
+& $kotlinc @src -include-runtime -d "tools\web_export\web-export.jar"
+java -jar "tools\web_export\web-export.jar" --out "web\data\content.json" --js "web\data\content.js"
+```
+
+Fallback route (no Kotlin compiler needed; parses the regular Kotlin literals):
+
+```powershell
+python -X utf8 tools\export_web_content.py --out web\data\content.json --js web\data\content.js
+```
+
+Validate either output:
+
+```powershell
+python -X utf8 tools\verify_web_content.py
+python -X utf8 tools\verify_web_content.py --json path\to\other.json --compare web\data\content.json
+```
+
+The validator checks 1,200 raw questions (100 per lesson, ≥95 unique), 12
+lessons, 12 materials, all six level specs, the `0/18/39/66/93/126` thresholds,
+German UTF-8 text and the absence of tutorial content.
+
+## Tests
+
+Engine tests (content invariants, normalizer, scoring, sessions, hearts, skip,
+retry, cloze, matching, speech evaluation, ladders, progress, challenge):
+
+```powershell
+node tools\run_web_tests.js
+```
+
+The same suite runs in a browser at `/tests.html`; `document.title` becomes
+`PASS n/n` or `FAIL n/n`.
+
+## How it is built
+
+- `index.html` — shell; loads classic scripts in a fixed order.
+- `styles.css` — palette from `ui/theme/Color.kt`; mobile-first 480px frame.
+- `data/content.js` — generated `window.DS.CONTENT` (do not edit by hand).
+- `js/core/foundation.js` — seeded RNG, `AnswerNormalizer`, scoring.
+- `js/core/bank.js` — shuffle-bag lesson bank + ladder unlock rules.
+- `js/core/session.js` — bank → exercise sessions, matching board, presentations.
+- `js/core/exercise.js` — hearts, first-attempt scoring, skip, retry, exam, cloze, matching.
+- `js/core/speech.js` — speech evaluation + Web Speech API wrapper.
+- `js/core/persistence.js` — guest progress, settings, challenge badges.
+- `js/core/challenge.js` — REPAIR / TRANSFER / ERROR_HUNT builder.
+- `js/ui/base.js` — DOM helpers, inline SVG icons, shared components.
+- `js/screens/*.js` — one file per screen.
+- `js/router.js` / `js/app.js` — hash routes, sessions, results handoff, nav.
+
+Behavioural parity notes:
+
+- Sessions are drawn from the same 1,200-question bank. The bank path ignores
+  the level `allowedTypes`, exactly as the Android app does, so practice levels
+  mix multiple choice, typed gaps, word order, single-gap cloze and matching.
+- Points: 2 per slot, 1 for a tolerated typo, 5 XP per point, exam pass at 70%.
+- Hearts: 5 per session, first attempt only, wrong answers cost one, typos do
+  not; free mode has unlimited hearts.
+- Matching is tap-to-assign (select an answer, then a question) because that is
+  reliable on touch; the board grades exact trim/case-insensitive matches.
+- Speech uses the Web Speech API (`de-DE`) when available; the keyboard fallback
+  is always one tap away.
+- Progress is per browser (`localStorage`, keys `deutschsw.web.v1.*`) and can be
+  reset from Options. There is no Firebase or sign-in in the web version.
+
+## Deferred: tutorial
+
+The Android tutorial is still under development. When it is final, add it by
+exporting its content, adding `js/screens/tutorial.js` and `#/tutorial`, and
+restoring the Home card/first-run offer plus a `deutschsw.web.v1.tutorial` key.
+Nothing in the current web build depends on the tutorial files.
