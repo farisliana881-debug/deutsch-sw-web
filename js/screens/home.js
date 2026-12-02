@@ -130,17 +130,17 @@
       '<div class="modal card identity-prompt" role="dialog" aria-modal="true" aria-label="Dein Profil">' +
         '<div class="tutorial-offer__icon">' + ui.icon('user', 32) + '</div>' +
         '<h2 class="tutorial-offer__title">Dein Profil</h2>' +
-        '<p class="identity-note">Spitzname, Class und Year werden zusammen mit deinem Fortschritt ' +
+        '<p class="identity-note">Spitzname, Klasse und Jahr werden zusammen mit deinem Fortschritt ' +
           'und deiner Nutzungszeit in der Kurs-Datenbank gespeichert.</p>' +
         '<label class="field-label" for="identity-name">Spitzname</label>' +
         '<input type="text" class="text-field" id="identity-name" autocomplete="nickname" ' +
           'placeholder="Dein Name" value="' + ui.esc(progress.username || '') + '">' +
-        '<label class="field-label mt-12" for="identity-group">Class (optional)</label>' +
+        '<label class="field-label mt-12" for="identity-group">Klasse (optional)</label>' +
         '<input type="text" class="text-field" id="identity-group" autocomplete="off" ' +
-          'placeholder="z. B. B-22" value="' + ui.esc(progress.group || '') + '">' +
-        '<label class="field-label mt-12" for="identity-year">Year (optional)</label>' +
+          'placeholder="z. B. A, B, C, D" value="' + ui.esc(progress.group || '') + '">' +
+        '<label class="field-label mt-12" for="identity-year">Jahr (optional)</label>' +
         '<input type="text" class="text-field" id="identity-year" autocomplete="off" ' +
-          'placeholder="z. B. 2026" value="' + ui.esc(progress.year || '') + '">' +
+          'placeholder="z. B. 2023-2026" value="' + ui.esc(progress.year || '') + '">' +
         ui.primaryButton('LOSLEGEN', { action: 'identity-save', id: 'identity-save', disabled: !progress.username }) +
       '</div></div>';
 

@@ -172,8 +172,8 @@ pwsh -ExecutionPolicy Bypass -File tools\publish_github.ps1 -RepoName <new-name>
 ## Shared progress and usage statistics
 
 The web app can record progress and usage for a study group in Firestore. On
-first run it asks for a nickname, an optional **Class**, and an optional
-**Year**, then signs in anonymously and writes:
+first run it asks for a nickname, an optional **Klasse**, and an optional
+**Jahr**, then signs in anonymously and writes:
 
 - `webUsers/{uid}` — progress snapshot, nickname/class/year, active time, last
   seen, plus the live lesson/question state after every answer

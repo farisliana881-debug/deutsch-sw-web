@@ -36,12 +36,12 @@
         '<input type="text" class="text-field" id="username-input" autocomplete="off" ' +
           'placeholder="Dein Name" value="' + ui.esc(username) + '">' +
 
-        '<label class="field-label mt-12" for="group-input">Class</label>' +
+        '<label class="field-label mt-12" for="group-input">Klasse</label>' +
         '<input type="text" class="text-field" id="group-input" autocomplete="off" ' +
-          'placeholder="z. B. B-22" value="' + ui.esc(group) + '">' +
-        '<label class="field-label mt-12" for="year-input">Year</label>' +
+          'placeholder="z. B. A, B, C, D" value="' + ui.esc(group) + '">' +
+        '<label class="field-label mt-12" for="year-input">Jahr</label>' +
         '<input type="text" class="text-field" id="year-input" autocomplete="off" ' +
-          'placeholder="z. B. 2026" value="' + ui.esc(year) + '">' +
+          'placeholder="z. B. 2023-2026" value="' + ui.esc(year) + '">' +
 
         '<div class="card card--pad stats-card">' +
           '<div class="stats-head">' +
