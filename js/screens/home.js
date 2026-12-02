@@ -96,9 +96,55 @@
       });
     }
 
-    if (!DS.store.tutorialPromptSeen()) {
+    if (!progress.username) {
+      openIdentityPrompt();
+    } else if (!DS.store.tutorialPromptSeen()) {
       openTutorialOffer();
     }
+  }
+
+  function openIdentityPrompt() {
+    var ui = DS.ui;
+    var modal = document.getElementById('modal-root');
+    if (!modal || modal.querySelector('.identity-prompt')) return;
+    var progress = DS.store.progress();
+
+    modal.innerHTML = '<div class="modal-backdrop" data-identity-backdrop>' +
+      '<div class="modal card identity-prompt" role="dialog" aria-modal="true" aria-label="Dein Profil">' +
+        '<div class="tutorial-offer__icon">' + ui.icon('user', 32) + '</div>' +
+        '<h2 class="tutorial-offer__title">Dein Profil</h2>' +
+        '<p class="identity-note">Spitzname und Gruppe werden zusammen mit deinem Fortschritt ' +
+          'und deiner Nutzungszeit in der Kurs-Datenbank gespeichert.</p>' +
+        '<label class="field-label" for="identity-name">Spitzname</label>' +
+        '<input type="text" class="text-field" id="identity-name" autocomplete="nickname" ' +
+          'placeholder="Dein Name" value="' + ui.esc(progress.username || '') + '">' +
+        '<label class="field-label mt-12" for="identity-group">Gruppe / Kurs (optional)</label>' +
+        '<input type="text" class="text-field" id="identity-group" autocomplete="off" ' +
+          'placeholder="z. B. Kurs A" value="' + ui.esc(progress.group || '') + '">' +
+        ui.primaryButton('LOSLEGEN', { action: 'identity-save', id: 'identity-save', disabled: !progress.username }) +
+      '</div></div>';
+
+    var nameInput = modal.querySelector('#identity-name');
+    var groupInput = modal.querySelector('#identity-group');
+    var save = modal.querySelector('#identity-save');
+
+    function updateSave() {
+      save.disabled = !nameInput.value.trim();
+    }
+    nameInput.addEventListener('input', updateSave);
+    groupInput.addEventListener('input', updateSave);
+
+    save.addEventListener('click', function () {
+      if (save.disabled) return;
+      DS.store.updateProfile(
+        nameInput.value.trim(),
+        DS.store.progress().selectedTitle,
+        groupInput.value.trim()
+      );
+      if (DS.sync) DS.sync.profileChanged();
+      modal.innerHTML = '';
+      DS.app.rerender();
+    });
   }
 
   function openTutorialOffer() {

@@ -520,11 +520,13 @@
 
   test('progress: profile update and reset', function () {
     DS.store.resetAll();
-    DS.store.updateProfile('Lena', 'A1');
+    DS.store.updateProfile('Lena', 'A1', 'Kurs A');
     eq(DS.store.progress().username, 'Lena', 'username');
     eq(DS.store.progress().selectedTitle, 'A1', 'title');
+    eq(DS.store.progress().group, 'Kurs A', 'group');
     DS.store.resetAll();
     eq(DS.store.progress().username, '', 'reset username');
+    eq(DS.store.progress().group, '', 'reset group');
     eq(DS.store.progress().xp, 0, 'reset xp');
   });
 

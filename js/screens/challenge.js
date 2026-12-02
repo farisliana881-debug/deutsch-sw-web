@@ -36,6 +36,14 @@
     challengeState.bestMaxPoints = result.record.bestMaxPoints;
     challengeState.xpAwarded = result.xpAward;
     if (result.xpAward > 0) DS.store.awardBonusXp(result.xpAward);
+    if (DS.sync) {
+      DS.sync.challengeCompleted({
+        lessonId: challengeState.lessonId,
+        points: challengeState.points,
+        maxPoints: challengeState.maxPoints,
+        xp: result.xpAward
+      });
+    }
     DS.app.rerender();
   }
 

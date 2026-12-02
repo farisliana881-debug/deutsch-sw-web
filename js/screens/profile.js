@@ -6,6 +6,7 @@
     var ui = DS.ui;
     var progress = DS.store.progress();
     var username = progress.username || '';
+    var group = progress.group || '';
     var selectedTitle = progress.selectedTitle || '';
     var titles = progress.unlockedTitles || [];
     var accuracy = progress.overallAccuracy || 0;
@@ -34,6 +35,10 @@
         '<input type="text" class="text-field" id="username-input" autocomplete="off" ' +
           'placeholder="Dein Name" value="' + ui.esc(username) + '">' +
 
+        '<label class="field-label mt-12" for="group-input">Gruppe / Kurs</label>' +
+        '<input type="text" class="text-field" id="group-input" autocomplete="off" ' +
+          'placeholder="z. B. Kurs A" value="' + ui.esc(group) + '">' +
+
         '<div class="card card--pad stats-card">' +
           '<div class="stats-head">' +
             '<span class="stats-head__title">' + ui.icon('chart', 16) + '<b>Gesamter Lernfortschritt</b></span>' +
@@ -56,6 +61,7 @@
     if (close) close.addEventListener('click', function () { DS.router.go('#/options'); });
 
     var input = root.querySelector('#username-input');
+    var groupInput = root.querySelector('#group-input');
     var chosenTitle = selectedTitle;
     ui.$$('[data-title]', root).forEach(function (button) {
       button.addEventListener('click', function () {
@@ -68,7 +74,12 @@
 
     var save = root.querySelector('[data-action="save"]');
     if (save) save.addEventListener('click', function () {
-      DS.store.updateProfile(input ? input.value.trim() : '', chosenTitle);
+      DS.store.updateProfile(
+        input ? input.value.trim() : '',
+        chosenTitle,
+        groupInput ? groupInput.value.trim() : ''
+      );
+      if (DS.sync) DS.sync.profileChanged();
       ui.toast('Profil gespeichert');
     });
   }

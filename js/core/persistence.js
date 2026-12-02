@@ -69,6 +69,7 @@
       userId: 'guest',
       lessonId: '',
       username: '',
+      group: '',
       selectedTitle: '',
       unlockedTitles: [],
       lessonsCompleted: 0,
@@ -112,6 +113,7 @@
     var p = emptyProgress();
     p.userId = typeof value.userId === 'string' ? value.userId : 'guest';
     p.username = typeof value.username === 'string' ? value.username : '';
+    p.group = typeof value.group === 'string' ? value.group : '';
     p.selectedTitle = typeof value.selectedTitle === 'string' ? value.selectedTitle : '';
     p.unlockedTitles = Array.isArray(value.unlockedTitles)
       ? value.unlockedTitles.filter(function (t) { return typeof t === 'string'; })
@@ -250,11 +252,13 @@
     return progress;
   }
 
-  function updateProfile(username, selectedTitle) {
-    progress = Object.assign({}, progress, {
+  function updateProfile(username, selectedTitle, group) {
+    var updated = Object.assign({}, progress, {
       username: username || '',
       selectedTitle: selectedTitle || ''
     });
+    if (group !== undefined) updated.group = group || '';
+    progress = updated;
     persistProgress();
     return progress;
   }

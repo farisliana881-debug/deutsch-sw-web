@@ -110,6 +110,9 @@ The same suite runs in a browser at `/tests.html`; `document.title` becomes
 - `js/core/speech.js` — speech evaluation + Web Speech API wrapper.
 - `js/core/persistence.js` — guest progress, settings, challenge badges.
 - `js/core/challenge.js` — REPAIR / TRANSFER / ERROR_HUNT builder.
+- `js/firebase-config.js` — public Web app config for the Firebase project.
+- `js/core/sync.js` — anonymous Firebase Auth, Firestore REST, screen-time
+  heartbeats, usage events and aggregate counters (optional; local-only fallback).
 - `js/ui/base.js` — DOM helpers, inline SVG icons, shared components.
 - `js/tutorial.js` — nine-step spotlight tour, table demo, tab switching.
 - `js/screens/*.js` — one file per screen, including tutorial practice/done.
@@ -127,8 +130,13 @@ Behavioural parity notes:
   reliable on touch; the board grades exact trim/case-insensitive matches.
 - Speech uses the Web Speech API (`de-DE`) when available; the keyboard fallback
   is always one tap away.
-- Progress is per browser (`localStorage`, keys `deutschsw.web.v1.*`) and can be
-  reset from Options. There is no Firebase or sign-in in the web version.
+- Progress is stored per browser (`localStorage`, keys `deutschsw.web.v1.*`) and
+  can be reset from Options. When Firebase sync is available, the same snapshot
+  is also written to Firestore under an anonymous user ID, with the nickname and
+  group supplied on first run.
+- Active screen time is counted while the tab is visible, with a 30-second
+  heartbeat and tab-hidden time excluded. It is written per user and aggregated
+  into `webStats/global` and per-group documents.
 - The tutorial is a nine-step spotlight over the real Home, Material, Aufgaben
   and Options screens, including the live table dialog. Practice runs the seven
   fixed questions in order, in free mode with 0 XP; it never writes progress.
@@ -154,6 +162,24 @@ at <https://farisliana881-debug.github.io/deutsch-sw-web/> as a backup:
 ```powershell
 pwsh -ExecutionPolicy Bypass -File tools\publish_github.ps1 -RepoName <new-name>
 ```
+
+## Shared progress and usage statistics
+
+The web app can record progress and usage for a study group in Firestore. On
+first run it asks for a nickname and an optional group, then signs in anonymously
+and writes:
+
+- `webUsers/{uid}` — progress snapshot, nickname/group, active time, last seen
+- `webUsage/{eventId}` — app opens, tutorial and lesson completions, challenge
+  completions, profile changes and resets
+- `webStats/global` — aggregate counters shown in the Firebase console
+- `webGroups/{key}` — the same counters per group
+
+Before data can be written, publish the rules in
+[`FIRESTORE_RULES.md`](FIRESTORE_RULES.md) once in the Firebase console. The app
+works locally and shows a notice on Options if the rules are not published yet.
+There is no custom stats dashboard: the numbers are read in
+**Firebase Console → Firestore Database → Data**.
 
 ## Tutorial
 

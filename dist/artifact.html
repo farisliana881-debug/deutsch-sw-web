@@ -789,6 +789,17 @@ b { font-weight: 700; }
 .tutorial-offer__title { font-size: 22px; font-weight: 900; color: var(--ink); margin-bottom: 8px; }
 .tutorial-offer__message { font-size: 14px; line-height: 20px; color: rgba(60, 60, 60, .8); margin-bottom: 20px; }
 
+.identity-prompt { text-align: left; }
+.identity-prompt .tutorial-offer__icon { margin-left: auto; margin-right: auto; }
+.identity-note {
+  text-align: center;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgba(60, 60, 60, .78);
+  margin-bottom: 16px;
+}
+.identity-prompt .btn { margin-top: 18px; }
+
 .tutorial-note {
   color: var(--green-primary);
   font-size: 12px;
@@ -2356,6 +2367,7 @@ window.DS.CONTENT = {
       userId: 'guest',
       lessonId: '',
       username: '',
+      group: '',
       selectedTitle: '',
       unlockedTitles: [],
       lessonsCompleted: 0,
@@ -2399,6 +2411,7 @@ window.DS.CONTENT = {
     var p = emptyProgress();
     p.userId = typeof value.userId === 'string' ? value.userId : 'guest';
     p.username = typeof value.username === 'string' ? value.username : '';
+    p.group = typeof value.group === 'string' ? value.group : '';
     p.selectedTitle = typeof value.selectedTitle === 'string' ? value.selectedTitle : '';
     p.unlockedTitles = Array.isArray(value.unlockedTitles)
       ? value.unlockedTitles.filter(function (t) { return typeof t === 'string'; })
@@ -2537,11 +2550,13 @@ window.DS.CONTENT = {
     return progress;
   }
 
-  function updateProfile(username, selectedTitle) {
-    progress = Object.assign({}, progress, {
+  function updateProfile(username, selectedTitle, group) {
+    var updated = Object.assign({}, progress, {
       username: username || '',
       selectedTitle: selectedTitle || ''
     });
+    if (group !== undefined) updated.group = group || '';
+    progress = updated;
     persistProgress();
     return progress;
   }
@@ -2791,6 +2806,557 @@ window.DS.CONTENT = {
     record: function (lessonId, points, maxPoints) {
       return DS.store.recordChallenge(lessonId, points, maxPoints);
     }
+  };
+})(window.DS = window.DS || {});
+
+</script>
+  <script>
+/* js/firebase-config.js */
+/* Public Firebase Web app config for the Deutsch.SW project.
+ * These values are not secrets; access is controlled by Firestore rules.
+ * The Android app uses the named Firestore database "kenwdsw".
+ */
+(function (DS) {
+  'use strict';
+  DS.FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyBQElG_0g9Asrpl-iNykGcw2JAi9Nt9ris',
+    authDomain: 'deutsch-sw-learn.firebaseapp.com',
+    projectId: 'deutsch-sw-learn',
+    storageBucket: 'deutsch-sw-learn.firebasestorage.app',
+    messagingSenderId: '347216288788',
+    appId: '1:347216288788:web:14ce717965d8f944a35b01',
+    measurementId: 'G-R2DJKP369S',
+    databaseId: 'kenwdsw'
+  };
+})(window.DS = window.DS || {});
+
+</script>
+  <script>
+/* js/core/sync.js */
+/* Deutsch.SW web — optional Firebase sync for shared progress and usage stats.
+ *
+ * Uses anonymous Firebase Auth and Firestore REST directly, so the app keeps
+ * its no-build-step structure. Data lives in the named database "kenwdsw":
+ *   webUsers/{uid}     one progress snapshot per browser, plus active time
+ *   webUsage/{eventId} append-only usage events
+ *   webStats/global    aggregate counters for the Firebase console
+ *   webGroups/{key}    per-group aggregate counters
+ *
+ * The app works fully offline/local if Firebase or the rules are unavailable.
+ */
+(function (DS) {
+  'use strict';
+
+  var CFG = DS.FIREBASE_CONFIG;
+  var AUTH_KEY = 'deutschsw.web.v1.auth';
+  var ACTIVE_KEY = 'deutschsw.web.v1.activeMs';
+  var TUTORIAL_KEY = 'deutschsw.web.v1.tutorialCompleted';
+  var HEARTBEAT_MS = 30000;
+
+  var started = false;
+  var ready = false;
+  var disabled = false;
+  var permissionDenied = false;
+  var warned = false;
+  var auth = null;
+  var sessionId = null;
+  var sessionMs = 0;
+  var activeMs = 0;
+  var pendingActiveMs = 0;
+  var lastTick = 0;
+  var heartbeatTimer = null;
+  var flushChain = Promise.resolve();
+  var pendingEvents = [];
+
+  function lsGet(key) {
+    try { return window.localStorage.getItem(key); } catch (_) { return null; }
+  }
+
+  function lsSet(key, value) {
+    try { window.localStorage.setItem(key, value); } catch (_) { /* memory-less */ }
+  }
+
+  function uuid() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  function log(message) {
+    if (window.console && console.info) console.info('[Deutsch.SW sync] ' + message);
+  }
+
+  function warnOnce(message) {
+    if (warned) return;
+    warned = true;
+    log(message);
+  }
+
+  function groupDisplay() {
+    var progress = DS.store.progress();
+    return (progress.group || '').trim() || 'Ohne Gruppe';
+  }
+
+  function groupKey() {
+    var display = groupDisplay();
+    var key = display.toLowerCase()
+      .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
+      .replace(/ß/g, 'ss')
+      .replace(/[^a-z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 48);
+    return key || 'ohne_gruppe';
+  }
+
+  function firestoreUrl(path) {
+    return 'https://firestore.googleapis.com/v1/projects/' + CFG.projectId +
+      '/databases/' + (CFG.databaseId || '(default)') + '/documents/' + path;
+  }
+
+  function identityUrl(path) {
+    return 'https://identitytoolkit.googleapis.com/v1/' + path + '?key=' + CFG.apiKey;
+  }
+
+  function saveAuth() {
+    if (!auth) return;
+    lsSet(AUTH_KEY, JSON.stringify(auth));
+  }
+
+  function restoreAuth() {
+    var raw = lsGet(AUTH_KEY);
+    if (!raw) return;
+    try {
+      var parsed = JSON.parse(raw);
+      if (parsed && parsed.uid && parsed.refreshToken) {
+        auth = {
+          uid: parsed.uid,
+          idToken: parsed.idToken || '',
+          refreshToken: parsed.refreshToken,
+          expiresAt: parsed.expiresAt || 0,
+          firstSyncDone: !!parsed.firstSyncDone
+        };
+      }
+    } catch (_) {
+      auth = null;
+    }
+  }
+
+  function authAfter(response, firstSyncDone) {
+    auth = {
+      uid: response.localId || response.user_id,
+      idToken: response.idToken || response.id_token,
+      refreshToken: response.refreshToken || response.refresh_token,
+      expiresAt: Date.now() + Number(response.expiresIn || response.expires_in || 3600) * 1000 - 60000,
+      firstSyncDone: !!firstSyncDone
+    };
+    saveAuth();
+  }
+
+  function signUp() {
+    return window.fetch(identityUrl('accounts:signUp'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"returnSecureToken":true}'
+    }).then(function (response) {
+      if (!response.ok) throw new Error('anonymous auth failed (' + response.status + ')');
+      return response.json();
+    }).then(function (json) {
+      authAfter(json, false);
+    });
+  }
+
+  function refreshToken() {
+    if (!auth || !auth.refreshToken) return Promise.reject(new Error('no refresh token'));
+    var body = 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(auth.refreshToken);
+    return window.fetch('https://securetoken.googleapis.com/v1/token?key=' + CFG.apiKey, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body
+    }).then(function (response) {
+      if (!response.ok) throw new Error('token refresh failed (' + response.status + ')');
+      return response.json();
+    }).then(function (json) {
+      var firstSyncDone = !!(auth && auth.firstSyncDone);
+      authAfter(json, firstSyncDone);
+    });
+  }
+
+  function ensureAuth() {
+    restoreAuth();
+    if (auth && auth.idToken && auth.expiresAt > Date.now() + 10000) {
+      return Promise.resolve();
+    }
+    if (auth && auth.refreshToken) {
+      return refreshToken().catch(function () {
+        auth = null;
+        return signUp();
+      });
+    }
+    return signUp();
+  }
+
+  function fsValue(value) {
+    if (value === null || value === undefined) return { nullValue: null };
+    if (typeof value === 'string') return { stringValue: value };
+    if (typeof value === 'boolean') return { booleanValue: value };
+    if (typeof value === 'number') {
+      if (!isFinite(value)) return { nullValue: null };
+      return Number.isInteger(value)
+        ? { integerValue: String(value) }
+        : { doubleValue: value };
+    }
+    if (Array.isArray(value)) {
+      return { arrayValue: { values: value.map(fsValue) } };
+    }
+    if (typeof value === 'object') {
+      var fields = {};
+      Object.keys(value).forEach(function (key) {
+        if (value[key] !== undefined) fields[key] = fsValue(value[key]);
+      });
+      return { mapValue: { fields: fields } };
+    }
+    return { nullValue: null };
+  }
+
+  function fsFields(object) {
+    var fields = {};
+    Object.keys(object).forEach(function (key) {
+      if (object[key] !== undefined) fields[key] = fsValue(object[key]);
+    });
+    return fields;
+  }
+
+  function firestoreRequest(method, path, body, keepalive) {
+    if (!auth) return Promise.resolve(null);
+    var options = {
+      method: method,
+      headers: { Authorization: 'Bearer ' + auth.idToken },
+      keepalive: !!keepalive
+    };
+    if (body) {
+      options.headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(body);
+    }
+
+    function send() {
+      return window.fetch(firestoreUrl(path), options).then(function (response) {
+        if (response.status === 401 && !options._retried) {
+          options._retried = true;
+          return refreshToken().then(function () {
+            options.headers.Authorization = 'Bearer ' + auth.idToken;
+            return send();
+          });
+        }
+        if (response.status === 403) {
+          permissionDenied = true;
+          ready = false;
+          warnOnce('Firestore rules deny writes. Publish the web rules block in the Firebase console.');
+          return null;
+        }
+        if (!response.ok) {
+          throw new Error('Firestore request failed (' + response.status + ')');
+        }
+        if (response.status === 204) return null;
+        var text = response.text();
+        return text.then(function (raw) { return raw ? JSON.parse(raw) : null; });
+      });
+    }
+    return send();
+  }
+
+  function patch(path, fields, mask) {
+    var query = (mask || Object.keys(fields)).map(function (field) {
+      return 'updateMask.fieldPaths=' + encodeURIComponent(field);
+    }).join('&');
+    return firestoreRequest('PATCH', path + (query ? '?' + query : ''), { fields: fsFields(fields) });
+  }
+
+  function commitTransforms(entries) {
+    var writes = [];
+    entries.forEach(function (entry) {
+      var fieldTransforms = [];
+      Object.keys(entry.transforms || {}).forEach(function (field) {
+        var value = entry.transforms[field];
+        if (typeof value === 'number' && value !== 0) {
+          fieldTransforms.push({
+            fieldPath: field,
+            increment: { integerValue: String(value) }
+          });
+        }
+      });
+      if (entry.serverTime) {
+        fieldTransforms.push({ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' });
+      }
+      if (fieldTransforms.length) {
+        writes.push({
+          transform: {
+            document: 'projects/' + CFG.projectId + '/databases/' +
+              (CFG.databaseId || '(default)') + '/documents/' + entry.doc,
+            fieldTransforms: fieldTransforms
+          }
+        });
+      }
+    });
+    if (!writes.length) return Promise.resolve(null);
+    return firestoreRequest('POST', ':commit', { writes: writes });
+  }
+
+  function createEvent(type, details) {
+    var progress = DS.store.progress();
+    var now = Date.now();
+    var eventId = auth.uid + '_' + now + '_' + Math.random().toString(36).slice(2, 8);
+    var fields = Object.assign({
+      uid: auth.uid,
+      nickname: progress.username || '',
+      group: progress.group || '',
+      groupKey: groupKey(),
+      type: type,
+      at: now,
+      atIso: new Date(now).toISOString(),
+      sessionId: sessionId
+    }, details || {});
+    return firestoreRequest('POST', 'webUsage?documentId=' + encodeURIComponent(eventId),
+      { fields: fsFields(fields) });
+  }
+
+  function ensureGroupDoc() {
+    var now = Date.now();
+    return patch('webGroups/' + encodeURIComponent(groupKey()), {
+      group: groupDisplay(),
+      lastSessionAt: now
+    }, ['group', 'lastSessionAt']);
+  }
+
+  function statsEntries(details) {
+    var key = groupKey();
+    return [
+      { doc: 'webStats/global', transforms: details, serverTime: true },
+      { doc: 'webGroups/' + key, transforms: details, serverTime: true }
+    ];
+  }
+
+  function snapshotFields() {
+    var progress = DS.store.progress();
+    var now = Date.now();
+    var fields = {
+      uid: auth.uid,
+      nickname: progress.username || '',
+      group: progress.group || '',
+      groupKey: groupKey(),
+      xp: progress.xp || 0,
+      lessonsCompleted: progress.lessonsCompleted || 0,
+      exercisesCompleted: progress.exercisesCompleted || 0,
+      overallAccuracy: progress.overallAccuracy || 0,
+      streak: progress.streak || 0,
+      tutorialCompleted: tutorialCompleted(),
+      totalActiveMs: activeMs,
+      sessionMs: sessionMs,
+      lastActiveAt: now,
+      updatedAt: now,
+      ladders: progress.ladders || {},
+      lastLessonEvaluation: progress.lastLessonEvaluation || null
+    };
+    if (!auth.firstSyncDone) fields.firstSeenAt = now;
+    return fields;
+  }
+
+  function flush(keepalive) {
+    if (!ready || !auth) return Promise.resolve(null);
+    var fields = snapshotFields();
+    var mask = Object.keys(fields);
+    var delta = pendingActiveMs;
+
+    return patch('webUsers/' + encodeURIComponent(auth.uid), fields, mask).then(function (result) {
+      if (result === null) return null;
+      if (!auth.firstSyncDone) {
+        auth.firstSyncDone = true;
+        saveAuth();
+      }
+      if (delta <= 0) return null;
+      return commitTransforms(statsEntries({ totalActiveMs: delta })).then(function () {
+        pendingActiveMs = Math.max(0, pendingActiveMs - delta);
+      });
+    });
+  }
+
+  function queueFlush(keepalive) {
+    flushChain = flushChain.then(function () {
+      return flush(keepalive);
+    }).catch(function (error) {
+      warnOnce('flush failed: ' + error.message);
+    });
+    return flushChain;
+  }
+
+  function addActiveDelta(force) {
+    if (!ready || (!force && document.visibilityState !== 'visible')) {
+      lastTick = Date.now();
+      return;
+    }
+    var now = Date.now();
+    var delta = Math.max(0, now - lastTick);
+    lastTick = now;
+    if (delta <= 0) return;
+    activeMs += delta;
+    sessionMs += delta;
+    pendingActiveMs += delta;
+    lsSet(ACTIVE_KEY, String(activeMs));
+  }
+
+  function tick() {
+    if (!ready) return;
+    if (document.visibilityState === 'visible') {
+      addActiveDelta();
+      queueFlush();
+    } else {
+      lastTick = Date.now();
+    }
+  }
+
+  function onVisibilityChange() {
+    if (!ready) return;
+    if (document.visibilityState === 'hidden') {
+      addActiveDelta(true);
+      queueFlush();
+    } else {
+      lastTick = Date.now();
+    }
+  }
+
+  function onPageHide() {
+    if (!ready) return;
+    addActiveDelta(true);
+    queueFlush(true);
+  }
+
+  function onSessionStart() {
+    var newUser = auth.firstSyncDone ? 0 : 1;
+    return ensureGroupDoc().then(function () {
+      return patch('webStats/global', { lastSessionAt: Date.now() }, ['lastSessionAt']);
+    }).then(function () {
+      return commitTransforms([
+        {
+          doc: 'webStats/global',
+          transforms: { totalSessions: 1, totalUsers: newUser },
+          serverTime: true
+        },
+        {
+          doc: 'webGroups/' + groupKey(),
+          transforms: { totalSessions: 1, totalUsers: newUser },
+          serverTime: true
+        },
+        {
+          doc: 'webUsers/' + encodeURIComponent(auth.uid),
+          transforms: { sessionCount: 1 }
+        }
+      ]);
+    }).then(function () {
+      return createEvent('app_open', { sessionId: sessionId });
+    }).then(function () {
+      return queueFlush();
+    });
+  }
+
+  function event(type, details) {
+    if (!ready || !auth) {
+      // The first-run identity can be saved before anonymous auth finishes.
+      // Keep the event and send it once sync is ready.
+      if (started && !disabled) {
+        pendingEvents.push({ type: type, details: details });
+        if (pendingEvents.length > 100) pendingEvents.shift();
+      }
+      return Promise.resolve(null);
+    }
+    var extra = {};
+    if (type === 'lesson_completed') {
+      extra.lessonsCompleted = 1;
+      extra.xpEarned = (details && details.xp) || 0;
+    } else if (type === 'tutorial_started') {
+      extra.tutorialStarts = 1;
+    } else if (type === 'tutorial_completed') {
+      extra.tutorialCompletions = 1;
+    } else if (type === 'challenge_completed') {
+      extra.challengeCompletions = 1;
+      extra.xpEarned = (details && details.xp) || 0;
+    }
+
+    return createEvent(type, details).then(function () {
+      if (Object.keys(extra).length) return commitTransforms(statsEntries(extra));
+      return null;
+    }).then(function () {
+      return queueFlush();
+    }).catch(function (error) {
+      warnOnce('event failed: ' + error.message);
+    });
+  }
+
+  function drainPendingEvents() {
+    if (!ready || !pendingEvents.length) return Promise.resolve();
+    var queued = pendingEvents.slice();
+    pendingEvents = [];
+    return queued.reduce(function (chain, item) {
+      return chain.then(function () { return event(item.type, item.details); });
+    }, Promise.resolve());
+  }
+
+  function tutorialCompleted() {
+    return lsGet(TUTORIAL_KEY) === '1';
+  }
+
+  function markTutorialCompleted() {
+    lsSet(TUTORIAL_KEY, '1');
+    return event('tutorial_completed', {});
+  }
+
+  function init() {
+    if (started) return Promise.resolve();
+    started = true;
+    if (!CFG || !CFG.apiKey || !CFG.projectId || typeof window.fetch !== 'function') {
+      disabled = true;
+      return Promise.resolve();
+    }
+    activeMs = Number(lsGet(ACTIVE_KEY) || 0) || 0;
+    sessionId = uuid();
+    sessionMs = 0;
+
+    return ensureAuth().then(function () {
+      ready = true;
+      lastTick = Date.now();
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('pagehide', onPageHide);
+      heartbeatTimer = window.setInterval(tick, HEARTBEAT_MS);
+      return onSessionStart().then(drainPendingEvents);
+    }).catch(function (error) {
+      disabled = true;
+      warnOnce('disabled: ' + error.message);
+    });
+  }
+
+  function status() {
+    return {
+      ready: ready,
+      disabled: disabled,
+      permissionDenied: permissionDenied,
+      uid: auth ? auth.uid : null
+    };
+  }
+
+  DS.sync = {
+    init: init,
+    status: status,
+    tutorialCompleted: tutorialCompleted,
+    markTutorialCompleted: markTutorialCompleted,
+    lessonCompleted: function (details) { return event('lesson_completed', details); },
+    tutorialStarted: function () { return event('tutorial_started', {}); },
+    challengeCompleted: function (details) { return event('challenge_completed', details); },
+    profileChanged: function () {
+      return ensureGroupDoc().then(function () {
+        return event('profile_updated', {});
+      });
+    },
+    progressReset: function () { return event('progress_reset', {}); },
+    flush: function () { return queueFlush(); }
   };
 })(window.DS = window.DS || {});
 
@@ -3273,6 +3839,7 @@ window.DS.CONTENT = {
 
   function start() {
     if (active) return;
+    if (DS.sync) DS.sync.tutorialStarted();
     active = true;
     tableDemoOpen = false;
     index = 0;
@@ -3432,9 +3999,55 @@ window.DS.CONTENT = {
       });
     }
 
-    if (!DS.store.tutorialPromptSeen()) {
+    if (!progress.username) {
+      openIdentityPrompt();
+    } else if (!DS.store.tutorialPromptSeen()) {
       openTutorialOffer();
     }
+  }
+
+  function openIdentityPrompt() {
+    var ui = DS.ui;
+    var modal = document.getElementById('modal-root');
+    if (!modal || modal.querySelector('.identity-prompt')) return;
+    var progress = DS.store.progress();
+
+    modal.innerHTML = '<div class="modal-backdrop" data-identity-backdrop>' +
+      '<div class="modal card identity-prompt" role="dialog" aria-modal="true" aria-label="Dein Profil">' +
+        '<div class="tutorial-offer__icon">' + ui.icon('user', 32) + '</div>' +
+        '<h2 class="tutorial-offer__title">Dein Profil</h2>' +
+        '<p class="identity-note">Spitzname und Gruppe werden zusammen mit deinem Fortschritt ' +
+          'und deiner Nutzungszeit in der Kurs-Datenbank gespeichert.</p>' +
+        '<label class="field-label" for="identity-name">Spitzname</label>' +
+        '<input type="text" class="text-field" id="identity-name" autocomplete="nickname" ' +
+          'placeholder="Dein Name" value="' + ui.esc(progress.username || '') + '">' +
+        '<label class="field-label mt-12" for="identity-group">Gruppe / Kurs (optional)</label>' +
+        '<input type="text" class="text-field" id="identity-group" autocomplete="off" ' +
+          'placeholder="z. B. Kurs A" value="' + ui.esc(progress.group || '') + '">' +
+        ui.primaryButton('LOSLEGEN', { action: 'identity-save', id: 'identity-save', disabled: !progress.username }) +
+      '</div></div>';
+
+    var nameInput = modal.querySelector('#identity-name');
+    var groupInput = modal.querySelector('#identity-group');
+    var save = modal.querySelector('#identity-save');
+
+    function updateSave() {
+      save.disabled = !nameInput.value.trim();
+    }
+    nameInput.addEventListener('input', updateSave);
+    groupInput.addEventListener('input', updateSave);
+
+    save.addEventListener('click', function () {
+      if (save.disabled) return;
+      DS.store.updateProfile(
+        nameInput.value.trim(),
+        DS.store.progress().selectedTitle,
+        groupInput.value.trim()
+      );
+      if (DS.sync) DS.sync.profileChanged();
+      modal.innerHTML = '';
+      DS.app.rerender();
+    });
   }
 
   function openTutorialOffer() {
@@ -4477,6 +5090,14 @@ window.DS.CONTENT = {
     challengeState.bestMaxPoints = result.record.bestMaxPoints;
     challengeState.xpAwarded = result.xpAward;
     if (result.xpAward > 0) DS.store.awardBonusXp(result.xpAward);
+    if (DS.sync) {
+      DS.sync.challengeCompleted({
+        lessonId: challengeState.lessonId,
+        points: challengeState.points,
+        maxPoints: challengeState.maxPoints,
+        xp: result.xpAward
+      });
+    }
     DS.app.rerender();
   }
 
@@ -4645,6 +5266,7 @@ window.DS.CONTENT = {
     function onKey(event) { if (event.key === 'Escape') close(); }
 
     modal.querySelector('[data-confirm-reset]').addEventListener('click', function () {
+      if (DS.sync) DS.sync.progressReset();
       DS.store.resetAll();
       DS.app.clearSessionContext();
       close();
@@ -4658,13 +5280,22 @@ window.DS.CONTENT = {
     document.addEventListener('keydown', onKey);
   }
 
+  function syncNote() {
+    if (!DS.sync) return 'Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.';
+    var status = DS.sync.status();
+    if (status.ready) return 'Keine Anmeldung nötig. Fortschritt und Nutzungszeit werden mit der Kurs-Datenbank geteilt.';
+    if (status.permissionDenied) return 'Die Datenbankregeln fehlen noch. Dein Fortschritt bleibt vorerst lokal.';
+    return 'Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.';
+  }
+
   function render(root) {
     var ui = DS.ui;
     var progress = DS.store.progress();
     var freeMode = DS.store.isFreeMode();
     var username = progress.username || 'Gast';
-    var subtitle = progress.selectedTitle ||
-      'Gast - Fortschritt nur auf diesem Gerät (' + (progress.xp || 0) + ' XP)';
+    var group = progress.group || '';
+    var subtitle = (group ? group + ' · ' : '') + (progress.selectedTitle ||
+      'Gast - Fortschritt wird mit der Kurs-Datenbank geteilt (' + (progress.xp || 0) + ' XP)');
 
     var storageNote = DS.store.isPersistent()
       ? ''
@@ -4704,7 +5335,7 @@ window.DS.CONTENT = {
         '<div class="card option-row option-row--info">' +
           '<span class="icon-tile">' + ui.icon('info', 22) + '</span>' +
           '<span class="option-row__text"><b>Web-Version</b>' +
-            '<span class="muted small">Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.</span></span>' +
+            '<span class="muted small">' + ui.esc(syncNote()) + '</span></span>' +
         '</div>' +
       '</div>';
 
@@ -4738,6 +5369,7 @@ window.DS.CONTENT = {
     var ui = DS.ui;
     var progress = DS.store.progress();
     var username = progress.username || '';
+    var group = progress.group || '';
     var selectedTitle = progress.selectedTitle || '';
     var titles = progress.unlockedTitles || [];
     var accuracy = progress.overallAccuracy || 0;
@@ -4766,6 +5398,10 @@ window.DS.CONTENT = {
         '<input type="text" class="text-field" id="username-input" autocomplete="off" ' +
           'placeholder="Dein Name" value="' + ui.esc(username) + '">' +
 
+        '<label class="field-label mt-12" for="group-input">Gruppe / Kurs</label>' +
+        '<input type="text" class="text-field" id="group-input" autocomplete="off" ' +
+          'placeholder="z. B. Kurs A" value="' + ui.esc(group) + '">' +
+
         '<div class="card card--pad stats-card">' +
           '<div class="stats-head">' +
             '<span class="stats-head__title">' + ui.icon('chart', 16) + '<b>Gesamter Lernfortschritt</b></span>' +
@@ -4788,6 +5424,7 @@ window.DS.CONTENT = {
     if (close) close.addEventListener('click', function () { DS.router.go('#/options'); });
 
     var input = root.querySelector('#username-input');
+    var groupInput = root.querySelector('#group-input');
     var chosenTitle = selectedTitle;
     ui.$$('[data-title]', root).forEach(function (button) {
       button.addEventListener('click', function () {
@@ -4800,7 +5437,12 @@ window.DS.CONTENT = {
 
     var save = root.querySelector('[data-action="save"]');
     if (save) save.addEventListener('click', function () {
-      DS.store.updateProfile(input ? input.value.trim() : '', chosenTitle);
+      DS.store.updateProfile(
+        input ? input.value.trim() : '',
+        chosenTitle,
+        groupInput ? groupInput.value.trim() : ''
+      );
+      if (DS.sync) DS.sync.profileChanged();
       ui.toast('Profil gespeichert');
     });
   }
@@ -4987,6 +5629,7 @@ window.DS.CONTENT = {
 
     // The tutorial is not a lesson: it never writes progress or opens Results.
     if (session.tutorial) {
+      if (DS.sync) DS.sync.markTutorialCompleted();
       sessionCtx = null;
       tutorialDone = true;
       DS.router.go('#/tutorial', true);
@@ -4998,6 +5641,17 @@ window.DS.CONTENT = {
     var title = lessonTitle(session.lessonId);
 
     DS.store.recordLessonResult(session.lessonId, title, earned, max, session.level);
+    if (DS.sync) {
+      DS.sync.lessonCompleted({
+        lessonId: session.lessonId,
+        lessonTitle: title,
+        level: session.level,
+        isExam: session.isExam,
+        earned: earned,
+        max: max,
+        xp: earned * DS.scoring.XP_PER_POINT
+      });
+    }
 
     var seedId = uuid();
     rememberSeed(seedId, {
@@ -5276,6 +5930,8 @@ window.DS.CONTENT = {
     DS.session.init(DS.content);
     DS.store.init();
     restoreTransient();
+
+    if (DS.sync) DS.sync.init();
 
     DS.router.start(handleRoute);
   }

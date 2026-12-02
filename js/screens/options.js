@@ -22,6 +22,7 @@
     function onKey(event) { if (event.key === 'Escape') close(); }
 
     modal.querySelector('[data-confirm-reset]').addEventListener('click', function () {
+      if (DS.sync) DS.sync.progressReset();
       DS.store.resetAll();
       DS.app.clearSessionContext();
       close();
@@ -35,13 +36,22 @@
     document.addEventListener('keydown', onKey);
   }
 
+  function syncNote() {
+    if (!DS.sync) return 'Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.';
+    var status = DS.sync.status();
+    if (status.ready) return 'Keine Anmeldung nötig. Fortschritt und Nutzungszeit werden mit der Kurs-Datenbank geteilt.';
+    if (status.permissionDenied) return 'Die Datenbankregeln fehlen noch. Dein Fortschritt bleibt vorerst lokal.';
+    return 'Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.';
+  }
+
   function render(root) {
     var ui = DS.ui;
     var progress = DS.store.progress();
     var freeMode = DS.store.isFreeMode();
     var username = progress.username || 'Gast';
-    var subtitle = progress.selectedTitle ||
-      'Gast - Fortschritt nur auf diesem Gerät (' + (progress.xp || 0) + ' XP)';
+    var group = progress.group || '';
+    var subtitle = (group ? group + ' · ' : '') + (progress.selectedTitle ||
+      'Gast - Fortschritt wird mit der Kurs-Datenbank geteilt (' + (progress.xp || 0) + ' XP)');
 
     var storageNote = DS.store.isPersistent()
       ? ''
@@ -81,7 +91,7 @@
         '<div class="card option-row option-row--info">' +
           '<span class="icon-tile">' + ui.icon('info', 22) + '</span>' +
           '<span class="option-row__text"><b>Web-Version</b>' +
-            '<span class="muted small">Keine Anmeldung nötig. Dein Fortschritt bleibt in diesem Browser gespeichert.</span></span>' +
+            '<span class="muted small">' + ui.esc(syncNote()) + '</span></span>' +
         '</div>' +
       '</div>';
 

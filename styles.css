@@ -786,6 +786,17 @@ b { font-weight: 700; }
 .tutorial-offer__title { font-size: 22px; font-weight: 900; color: var(--ink); margin-bottom: 8px; }
 .tutorial-offer__message { font-size: 14px; line-height: 20px; color: rgba(60, 60, 60, .8); margin-bottom: 20px; }
 
+.identity-prompt { text-align: left; }
+.identity-prompt .tutorial-offer__icon { margin-left: auto; margin-right: auto; }
+.identity-note {
+  text-align: center;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgba(60, 60, 60, .78);
+  margin-bottom: 16px;
+}
+.identity-prompt .btn { margin-top: 18px; }
+
 .tutorial-note {
   color: var(--green-primary);
   font-size: 12px;

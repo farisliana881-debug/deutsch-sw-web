@@ -273,6 +273,7 @@
 
   function start() {
     if (active) return;
+    if (DS.sync) DS.sync.tutorialStarted();
     active = true;
     tableDemoOpen = false;
     index = 0;

@@ -107,6 +107,7 @@
 
     // The tutorial is not a lesson: it never writes progress or opens Results.
     if (session.tutorial) {
+      if (DS.sync) DS.sync.markTutorialCompleted();
       sessionCtx = null;
       tutorialDone = true;
       DS.router.go('#/tutorial', true);
@@ -118,6 +119,17 @@
     var title = lessonTitle(session.lessonId);
 
     DS.store.recordLessonResult(session.lessonId, title, earned, max, session.level);
+    if (DS.sync) {
+      DS.sync.lessonCompleted({
+        lessonId: session.lessonId,
+        lessonTitle: title,
+        level: session.level,
+        isExam: session.isExam,
+        earned: earned,
+        max: max,
+        xp: earned * DS.scoring.XP_PER_POINT
+      });
+    }
 
     var seedId = uuid();
     rememberSeed(seedId, {
@@ -396,6 +408,8 @@
     DS.session.init(DS.content);
     DS.store.init();
     restoreTransient();
+
+    if (DS.sync) DS.sync.init();
 
     DS.router.start(handleRoute);
   }
