@@ -81,9 +81,8 @@
         Math.floor((status.activeMs || 0) / 60000) + ' Min</b>' +
         (pending ? ' · ' + ui.esc(pending) : '') + '</div>' +
       '<div class="sync-row">Speicherort: Firestore <b>webUsers</b> · <b>webUsage</b> · <b>webStats</b></div>' +
+      '<div class="sync-row sync-auto">Automatisch: alle 15 s, nach jeder Antwort und beim Verlassen der Seite</div>' +
       error +
-      '<button type="button" class="btn btn-outline btn-block mt-10" data-action="sync-now"' +
-        (status.disabled ? ' disabled' : '') + '>JETZT SYNCHRONISIEREN</button>' +
       '</div>';
   }
 
@@ -152,20 +151,6 @@
       ui.toast(next ? 'Freier Modus aktiviert' : 'Lernpfad-Modus aktiviert');
       DS.app.rerender();
     });
-
-    var syncNow = root.querySelector('[data-action="sync-now"]');
-    if (syncNow && DS.sync) {
-      syncNow.addEventListener('click', function () {
-        syncNow.disabled = true;
-        DS.sync.retry().then(function () {
-          var status = DS.sync.status();
-          ui.toast(status.ready ? 'Synchronisiert'
-            : status.permissionDenied ? 'Datenbankregeln fehlen'
-            : 'Noch keine Verbindung');
-          DS.app.rerender();
-        });
-      });
-    }
 
     var reset = root.querySelector('[data-action="reset"]');
     if (reset) reset.addEventListener('click', openResetModal);

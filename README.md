@@ -134,9 +134,12 @@ Behavioural parity notes:
   can be reset from Options. When Firebase sync is available, the same snapshot
   is also written to Firestore under an anonymous user ID, with the nickname and
   group supplied on first run.
-- Active screen time is counted while the tab is visible, with a 30-second
+- Active screen time is counted while the tab is visible, with a 15-second
   heartbeat and tab-hidden time excluded. It is written per user and aggregated
   into `webStats/global` and per-group documents.
+- Sync is automatic: after every answer (`liveSession`), every 15 seconds, on
+  lesson/tutorial completion, when the tab is hidden, and when the page closes.
+  There is no manual sync button; transient failures retry automatically.
 - The tutorial is a nine-step spotlight over the real Home, Material, Aufgaben
   and Options screens, including the live table dialog. Practice runs the seven
   fixed questions in order, in free mode with 0 XP; it never writes progress.
@@ -169,10 +172,12 @@ The web app can record progress and usage for a study group in Firestore. On
 first run it asks for a nickname and an optional group, then signs in anonymously
 and writes:
 
-- `webUsers/{uid}` — progress snapshot, nickname/group, active time, last seen
+- `webUsers/{uid}` — progress snapshot, nickname/group, active time, last seen,
+  plus the live lesson/question state after every answer
 - `webUsage/{eventId}` — app opens, tutorial and lesson completions, challenge
   completions, profile changes and resets
 - `webStats/global` — aggregate counters shown in the Firebase console
+  (including `answersSubmitted`, `correctAnswers` and `typos`)
 - `webGroups/{key}` — the same counters per group
 
 Before data can be written, publish the rules in

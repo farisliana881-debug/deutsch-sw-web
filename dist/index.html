@@ -1756,6 +1756,7 @@ window.DS.CONTENT = {
   function createState(session) {
     return {
       index: 0,
+      startedAt: Date.now(),
       queue: session.exercises.map(function (_, i) { return i; }),
       skipped: Object.create(null),
       scored: Object.create(null),
@@ -2845,7 +2846,7 @@ window.DS.CONTENT = {
  */
 (function (DS) {
   'use strict';
-  DS.BUILD = '20261202-6';
+  DS.BUILD = '20261202-8';
   DS.FIREBASE_CONFIG = {
     apiKey: 'AIzaSyBQElG_0g9Asrpl-iNykGcw2JAi9Nt9ris',
     authDomain: 'deutsch-sw-learn.firebaseapp.com',
@@ -2879,7 +2880,7 @@ window.DS.CONTENT = {
   var AUTH_KEY = 'deutschsw.web.v1.auth';
   var ACTIVE_KEY = 'deutschsw.web.v1.activeMs';
   var TUTORIAL_KEY = 'deutschsw.web.v1.tutorialCompleted';
-  var HEARTBEAT_MS = 30000;
+  var HEARTBEAT_MS = 15000;
 
   var started = false;
   var ready = false;
@@ -2918,6 +2919,10 @@ window.DS.CONTENT = {
 
   function log(message) {
     if (window.console && console.info) console.info('[Deutsch.SW sync] ' + message);
+  }
+
+  function notifyStatus() {
+    try { window.dispatchEvent(new Event('ds-sync-status')); } catch (_) { /* no DOM event */ }
   }
 
   function warnOnce(message) {
@@ -3086,6 +3091,8 @@ window.DS.CONTENT = {
           ready = false;
           lastError = 'Firestore rules deny writes';
           warnOnce('Firestore rules deny writes. Publish the web rules block in the Firebase console.');
+          scheduleRetry(60000);
+          notifyStatus();
           return null;
         }
         if (!response.ok) {
@@ -3258,6 +3265,7 @@ window.DS.CONTENT = {
       queueFlush();
     } else {
       lastTick = Date.now();
+      if (!ready) retry();
     }
   }
 
@@ -3329,6 +3337,56 @@ window.DS.CONTENT = {
     });
   }
 
+  /**
+   * Writes the live answer state after every submission, so the Firebase
+   * console shows the session progressing instead of only a finished result.
+   */
+  function answerSubmitted(details) {
+    if (!ready || !auth) return Promise.resolve(null);
+    var now = Date.now();
+    var live = {
+      lessonId: details.lessonId || '',
+      level: details.level || 0,
+      tutorial: !!details.tutorial,
+      index: details.index || 0,
+      total: details.total || 0,
+      answered: details.answered || 0,
+      earnedPoints: details.earnedPoints || 0,
+      score: details.score || 0,
+      hearts: details.hearts || 0,
+      answerState: details.answerState || '',
+      exerciseType: details.exerciseType || '',
+      startedAt: details.startedAt || 0,
+      updatedAt: now
+    };
+    var fields = { liveSession: live, lastActiveAt: now, updatedAt: now };
+    var increments = { answersSubmitted: 1 };
+    if (details.answerState === 'CORRECT') increments.correctAnswers = 1;
+    else if (details.answerState === 'ALMOST') increments.typos = 1;
+
+    return patch('webUsers/' + encodeURIComponent(auth.uid), fields,
+      ['liveSession', 'lastActiveAt', 'updatedAt']).then(function (result) {
+      if (result === null) return null;
+      lastSyncAt = now;
+      lastError = '';
+      return commitTransforms(statsEntries(increments));
+    }).catch(function (error) {
+      lastError = error.message;
+    });
+  }
+
+  function clearLiveSession() {
+    if (!ready || !auth) return Promise.resolve(null);
+    var now = Date.now();
+    return patch('webUsers/' + encodeURIComponent(auth.uid), {
+      liveSession: null,
+      lastActiveAt: now,
+      updatedAt: now
+    }, ['liveSession', 'lastActiveAt', 'updatedAt']).catch(function (error) {
+      lastError = error.message;
+    });
+  }
+
   function drainPendingEvents() {
     if (!ready || !pendingEvents.length) return Promise.resolve();
     var queued = pendingEvents.slice();
@@ -3352,13 +3410,14 @@ window.DS.CONTENT = {
     listenersBound = true;
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('online', function () { retry(); });
     heartbeatTimer = window.setInterval(tick, HEARTBEAT_MS);
   }
 
-  function scheduleRetry() {
+  function scheduleRetry(fixedDelay) {
     if (retryTimer || disabled) return;
     retryAttempts++;
-    var delay = Math.min(60000, 5000 * Math.pow(2, Math.min(retryAttempts - 1, 4)));
+    var delay = fixedDelay || Math.min(60000, 5000 * Math.pow(2, Math.min(retryAttempts - 1, 4)));
     retryTimer = window.setTimeout(function () {
       retryTimer = null;
       attemptConnect();
@@ -3373,6 +3432,7 @@ window.DS.CONTENT = {
       lastError = '';
       retryAttempts = 0;
       lastTick = Date.now();
+      notifyStatus();
       return onSessionStart().then(drainPendingEvents);
     }).then(function () {
       if (ready) lastSyncAt = Date.now();
@@ -3380,6 +3440,7 @@ window.DS.CONTENT = {
       ready = false;
       lastError = error.message;
       warnOnce('sync failed: ' + error.message);
+      notifyStatus();
       if (!permissionDenied) scheduleRetry();
     });
   }
@@ -3403,6 +3464,7 @@ window.DS.CONTENT = {
     if (!CFG || !CFG.apiKey || !CFG.projectId || typeof window.fetch !== 'function') {
       disabled = true;
       lastError = 'Firebase sync unavailable in this browser';
+      notifyStatus();
       return Promise.resolve();
     }
     activeMs = Number(lsGet(ACTIVE_KEY) || 0) || 0;
@@ -3430,6 +3492,8 @@ window.DS.CONTENT = {
     init: init,
     status: status,
     retry: retry,
+    answerSubmitted: answerSubmitted,
+    clearLiveSession: clearLiveSession,
     tutorialCompleted: tutorialCompleted,
     markTutorialCompleted: markTutorialCompleted,
     lessonCompleted: function (details) { return event('lesson_completed', details); },
@@ -3999,6 +4063,22 @@ window.DS.CONTENT = {
     var accuracy = progress.overallAccuracy || 0;
     var recent = progress.lastLessonEvaluation;
     var pathProgress = Math.max(0.05, Math.min(1, lessonsCompleted / 12));
+    var syncBanner = '';
+    if (DS.sync) {
+      var syncStatus = DS.sync.status();
+      if (!syncStatus.ready) {
+        var syncMessage = syncStatus.permissionDenied
+          ? 'Kurs-Datenbank: Regeln fehlen – Fortschritt bleibt lokal.'
+          : syncStatus.disabled
+            ? 'Kurs-Datenbank nicht verfügbar – Fortschritt bleibt lokal.'
+            : syncStatus.lastError
+              ? 'Kurs-Datenbank: ' + syncStatus.lastError
+              : 'Kurs-Datenbank: verbinde…';
+        syncBanner = '<div class="soft-note' +
+          (syncStatus.permissionDenied || syncStatus.disabled ? ' soft-note--warn' : '') +
+          '">' + ui.esc(syncMessage) + '</div>';
+      }
+    }
 
     var summary = recent
       ? '<div class="summary-recent">' +
@@ -4021,6 +4101,7 @@ window.DS.CONTENT = {
           '<span class="header-stat header-stat--xp">' + ui.icon('star', 22) + '<b>' + xp + ' XP</b></span>' +
           '<span class="avatar-tile">' + ui.icon('user', 18) + '</span>' +
         '</div>' +
+        syncBanner +
 
         '<div class="card hero-card">' +
           '<div class="hero-card__inner">' +
@@ -4724,6 +4805,24 @@ window.DS.CONTENT = {
     document.addEventListener('keydown', onKey);
   }
 
+  function syncAnswer(session, state, exercise) {
+    if (!DS.sync || !DS.sync.answerSubmitted) return;
+    DS.sync.answerSubmitted({
+      lessonId: session.lessonId,
+      level: session.level,
+      tutorial: !!session.tutorial,
+      index: state.index,
+      total: session.exercises.length,
+      answered: state.answeredCount,
+      earnedPoints: state.earnedPoints,
+      score: state.score,
+      hearts: state.hearts,
+      answerState: state.answerState,
+      exerciseType: exercise.type,
+      startedAt: state.startedAt
+    });
+  }
+
   function updateCheckButton(root, exercise, state) {
     var button = root.querySelector('#check-btn');
     if (button) button.disabled = !DS.exercise.canSubmit(state, exercise);
@@ -4929,6 +5028,7 @@ window.DS.CONTENT = {
         } else {
           DS.exercise.submit(state, session);
         }
+        syncAnswer(session, state, exercise);
         if (state.hearts <= 0) {
           DS.app.finishExercise();
         } else {
@@ -5410,9 +5510,8 @@ window.DS.CONTENT = {
         Math.floor((status.activeMs || 0) / 60000) + ' Min</b>' +
         (pending ? ' · ' + ui.esc(pending) : '') + '</div>' +
       '<div class="sync-row">Speicherort: Firestore <b>webUsers</b> · <b>webUsage</b> · <b>webStats</b></div>' +
+      '<div class="sync-row sync-auto">Automatisch: alle 15 s, nach jeder Antwort und beim Verlassen der Seite</div>' +
       error +
-      '<button type="button" class="btn btn-outline btn-block mt-10" data-action="sync-now"' +
-        (status.disabled ? ' disabled' : '') + '>JETZT SYNCHRONISIEREN</button>' +
       '</div>';
   }
 
@@ -5481,20 +5580,6 @@ window.DS.CONTENT = {
       ui.toast(next ? 'Freier Modus aktiviert' : 'Lernpfad-Modus aktiviert');
       DS.app.rerender();
     });
-
-    var syncNow = root.querySelector('[data-action="sync-now"]');
-    if (syncNow && DS.sync) {
-      syncNow.addEventListener('click', function () {
-        syncNow.disabled = true;
-        DS.sync.retry().then(function () {
-          var status = DS.sync.status();
-          ui.toast(status.ready ? 'Synchronisiert'
-            : status.permissionDenied ? 'Datenbankregeln fehlen'
-            : 'Noch keine Verbindung');
-          DS.app.rerender();
-        });
-      });
-    }
 
     var reset = root.querySelector('[data-action="reset"]');
     if (reset) reset.addEventListener('click', openResetModal);
@@ -5772,6 +5857,7 @@ window.DS.CONTENT = {
 
     var session = sessionCtx.session;
     var state = sessionCtx.state;
+    if (DS.sync) DS.sync.clearLiveSession();
 
     // The tutorial is not a lesson: it never writes progress or opens Results.
     if (session.tutorial) {
@@ -5826,6 +5912,7 @@ window.DS.CONTENT = {
 
   function quitExercise() {
     var wasTutorial = !!(sessionCtx && sessionCtx.session.tutorial);
+    if (DS.sync) DS.sync.clearLiveSession();
     sessionCtx = null;
     if (wasTutorial) {
       tutorialDone = false;
@@ -5950,6 +6037,7 @@ window.DS.CONTENT = {
   }
 
   function clearSessionContext() {
+    if (DS.sync && sessionCtx) DS.sync.clearLiveSession();
     sessionCtx = null;
     lastResultData = null;
     challengeCtx = null;
@@ -5999,8 +6087,9 @@ window.DS.CONTENT = {
 
   function handleRoute(route) {
     var previous = currentRoute ? currentRoute.name : null;
-    if (previous === 'exercise' && route.name !== 'exercise' && DS.screens.exercise.cleanup) {
-      DS.screens.exercise.cleanup();
+    if (previous === 'exercise' && route.name !== 'exercise') {
+      if (DS.sync) DS.sync.clearLiveSession();
+      if (DS.screens.exercise.cleanup) DS.screens.exercise.cleanup();
     }
 
     if (!DS.router.hasRoute(route.name)) {
@@ -6077,6 +6166,11 @@ window.DS.CONTENT = {
     DS.store.init();
     restoreTransient();
 
+    window.addEventListener('ds-sync-status', function () {
+      if (currentRoute && (currentRoute.name === 'home' || currentRoute.name === 'options')) {
+        rerender();
+      }
+    });
     if (DS.sync) DS.sync.init();
 
     DS.router.start(handleRoute);

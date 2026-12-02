@@ -7,6 +7,7 @@
   function createState(session) {
     return {
       index: 0,
+      startedAt: Date.now(),
       queue: session.exercises.map(function (_, i) { return i; }),
       skipped: Object.create(null),
       scored: Object.create(null),

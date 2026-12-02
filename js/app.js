@@ -104,6 +104,7 @@
 
     var session = sessionCtx.session;
     var state = sessionCtx.state;
+    if (DS.sync) DS.sync.clearLiveSession();
 
     // The tutorial is not a lesson: it never writes progress or opens Results.
     if (session.tutorial) {
@@ -158,6 +159,7 @@
 
   function quitExercise() {
     var wasTutorial = !!(sessionCtx && sessionCtx.session.tutorial);
+    if (DS.sync) DS.sync.clearLiveSession();
     sessionCtx = null;
     if (wasTutorial) {
       tutorialDone = false;
@@ -282,6 +284,7 @@
   }
 
   function clearSessionContext() {
+    if (DS.sync && sessionCtx) DS.sync.clearLiveSession();
     sessionCtx = null;
     lastResultData = null;
     challengeCtx = null;
@@ -331,8 +334,9 @@
 
   function handleRoute(route) {
     var previous = currentRoute ? currentRoute.name : null;
-    if (previous === 'exercise' && route.name !== 'exercise' && DS.screens.exercise.cleanup) {
-      DS.screens.exercise.cleanup();
+    if (previous === 'exercise' && route.name !== 'exercise') {
+      if (DS.sync) DS.sync.clearLiveSession();
+      if (DS.screens.exercise.cleanup) DS.screens.exercise.cleanup();
     }
 
     if (!DS.router.hasRoute(route.name)) {
@@ -409,6 +413,11 @@
     DS.store.init();
     restoreTransient();
 
+    window.addEventListener('ds-sync-status', function () {
+      if (currentRoute && (currentRoute.name === 'home' || currentRoute.name === 'options')) {
+        rerender();
+      }
+    });
     if (DS.sync) DS.sync.init();
 
     DS.router.start(handleRoute);

@@ -11,6 +11,22 @@
     var accuracy = progress.overallAccuracy || 0;
     var recent = progress.lastLessonEvaluation;
     var pathProgress = Math.max(0.05, Math.min(1, lessonsCompleted / 12));
+    var syncBanner = '';
+    if (DS.sync) {
+      var syncStatus = DS.sync.status();
+      if (!syncStatus.ready) {
+        var syncMessage = syncStatus.permissionDenied
+          ? 'Kurs-Datenbank: Regeln fehlen – Fortschritt bleibt lokal.'
+          : syncStatus.disabled
+            ? 'Kurs-Datenbank nicht verfügbar – Fortschritt bleibt lokal.'
+            : syncStatus.lastError
+              ? 'Kurs-Datenbank: ' + syncStatus.lastError
+              : 'Kurs-Datenbank: verbinde…';
+        syncBanner = '<div class="soft-note' +
+          (syncStatus.permissionDenied || syncStatus.disabled ? ' soft-note--warn' : '') +
+          '">' + ui.esc(syncMessage) + '</div>';
+      }
+    }
 
     var summary = recent
       ? '<div class="summary-recent">' +
@@ -33,6 +49,7 @@
           '<span class="header-stat header-stat--xp">' + ui.icon('star', 22) + '<b>' + xp + ' XP</b></span>' +
           '<span class="avatar-tile">' + ui.icon('user', 18) + '</span>' +
         '</div>' +
+        syncBanner +
 
         '<div class="card hero-card">' +
           '<div class="hero-card__inner">' +

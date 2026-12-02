@@ -16,7 +16,7 @@
   var AUTH_KEY = 'deutschsw.web.v1.auth';
   var ACTIVE_KEY = 'deutschsw.web.v1.activeMs';
   var TUTORIAL_KEY = 'deutschsw.web.v1.tutorialCompleted';
-  var HEARTBEAT_MS = 30000;
+  var HEARTBEAT_MS = 15000;
 
   var started = false;
   var ready = false;
@@ -55,6 +55,10 @@
 
   function log(message) {
     if (window.console && console.info) console.info('[Deutsch.SW sync] ' + message);
+  }
+
+  function notifyStatus() {
+    try { window.dispatchEvent(new Event('ds-sync-status')); } catch (_) { /* no DOM event */ }
   }
 
   function warnOnce(message) {
@@ -223,6 +227,8 @@
           ready = false;
           lastError = 'Firestore rules deny writes';
           warnOnce('Firestore rules deny writes. Publish the web rules block in the Firebase console.');
+          scheduleRetry(60000);
+          notifyStatus();
           return null;
         }
         if (!response.ok) {
@@ -395,6 +401,7 @@
       queueFlush();
     } else {
       lastTick = Date.now();
+      if (!ready) retry();
     }
   }
 
@@ -466,6 +473,56 @@
     });
   }
 
+  /**
+   * Writes the live answer state after every submission, so the Firebase
+   * console shows the session progressing instead of only a finished result.
+   */
+  function answerSubmitted(details) {
+    if (!ready || !auth) return Promise.resolve(null);
+    var now = Date.now();
+    var live = {
+      lessonId: details.lessonId || '',
+      level: details.level || 0,
+      tutorial: !!details.tutorial,
+      index: details.index || 0,
+      total: details.total || 0,
+      answered: details.answered || 0,
+      earnedPoints: details.earnedPoints || 0,
+      score: details.score || 0,
+      hearts: details.hearts || 0,
+      answerState: details.answerState || '',
+      exerciseType: details.exerciseType || '',
+      startedAt: details.startedAt || 0,
+      updatedAt: now
+    };
+    var fields = { liveSession: live, lastActiveAt: now, updatedAt: now };
+    var increments = { answersSubmitted: 1 };
+    if (details.answerState === 'CORRECT') increments.correctAnswers = 1;
+    else if (details.answerState === 'ALMOST') increments.typos = 1;
+
+    return patch('webUsers/' + encodeURIComponent(auth.uid), fields,
+      ['liveSession', 'lastActiveAt', 'updatedAt']).then(function (result) {
+      if (result === null) return null;
+      lastSyncAt = now;
+      lastError = '';
+      return commitTransforms(statsEntries(increments));
+    }).catch(function (error) {
+      lastError = error.message;
+    });
+  }
+
+  function clearLiveSession() {
+    if (!ready || !auth) return Promise.resolve(null);
+    var now = Date.now();
+    return patch('webUsers/' + encodeURIComponent(auth.uid), {
+      liveSession: null,
+      lastActiveAt: now,
+      updatedAt: now
+    }, ['liveSession', 'lastActiveAt', 'updatedAt']).catch(function (error) {
+      lastError = error.message;
+    });
+  }
+
   function drainPendingEvents() {
     if (!ready || !pendingEvents.length) return Promise.resolve();
     var queued = pendingEvents.slice();
@@ -489,13 +546,14 @@
     listenersBound = true;
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('online', function () { retry(); });
     heartbeatTimer = window.setInterval(tick, HEARTBEAT_MS);
   }
 
-  function scheduleRetry() {
+  function scheduleRetry(fixedDelay) {
     if (retryTimer || disabled) return;
     retryAttempts++;
-    var delay = Math.min(60000, 5000 * Math.pow(2, Math.min(retryAttempts - 1, 4)));
+    var delay = fixedDelay || Math.min(60000, 5000 * Math.pow(2, Math.min(retryAttempts - 1, 4)));
     retryTimer = window.setTimeout(function () {
       retryTimer = null;
       attemptConnect();
@@ -510,6 +568,7 @@
       lastError = '';
       retryAttempts = 0;
       lastTick = Date.now();
+      notifyStatus();
       return onSessionStart().then(drainPendingEvents);
     }).then(function () {
       if (ready) lastSyncAt = Date.now();
@@ -517,6 +576,7 @@
       ready = false;
       lastError = error.message;
       warnOnce('sync failed: ' + error.message);
+      notifyStatus();
       if (!permissionDenied) scheduleRetry();
     });
   }
@@ -540,6 +600,7 @@
     if (!CFG || !CFG.apiKey || !CFG.projectId || typeof window.fetch !== 'function') {
       disabled = true;
       lastError = 'Firebase sync unavailable in this browser';
+      notifyStatus();
       return Promise.resolve();
     }
     activeMs = Number(lsGet(ACTIVE_KEY) || 0) || 0;
@@ -567,6 +628,8 @@
     init: init,
     status: status,
     retry: retry,
+    answerSubmitted: answerSubmitted,
+    clearLiveSession: clearLiveSession,
     tutorialCompleted: tutorialCompleted,
     markTutorialCompleted: markTutorialCompleted,
     lessonCompleted: function (details) { return event('lesson_completed', details); },

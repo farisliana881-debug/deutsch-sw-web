@@ -4,9 +4,9 @@ The web app writes to four Firestore collections in the `kenwdsw` database:
 
 | Collection | Contents |
 |---|---|
-| `webUsers/{uid}` | One progress snapshot per anonymous browser: nickname, group, XP, lessons, ladders, tutorial flag, total active time, session time, last activity. |
+| `webUsers/{uid}` | One progress snapshot per anonymous browser: nickname, group, XP, lessons, ladders, tutorial flag, total active time, session time, last activity, and the current `liveSession` (lesson, question index, hearts, score). |
 | `webUsage/{eventId}` | Append-only events: `app_open`, `tutorial_started`, `tutorial_completed`, `lesson_completed`, `challenge_completed`, `profile_updated`, `progress_reset`. |
-| `webStats/global` | Aggregate counters for the Firebase console: `totalUsers`, `totalSessions`, `totalActiveMs`, `lessonsCompleted`, `tutorialStarts`, `tutorialCompletions`, `challengeCompletions`, `xpEarned`. |
+| `webStats/global` | Aggregate counters: `totalUsers`, `totalSessions`, `totalActiveMs`, `lessonsCompleted`, `tutorialStarts`, `tutorialCompletions`, `challengeCompletions`, `xpEarned`, `answersSubmitted`, `correctAnswers`, `typos`. |
 | `webGroups/{groupKey}` | The same counters per nickname group, plus the display name in `group`. |
 
 The Android app does not read or write these collections, so adding them is
@@ -63,5 +63,7 @@ Open **Firebase Console → Firestore Database → Data**:
 - `webUsers` — each participant’s latest progress snapshot and screen time.
 - `webUsage` — the event stream, newest by `at`.
 
-`totalActiveMs` is active visible time in milliseconds (30-second heartbeats,
+`totalActiveMs` is active visible time in milliseconds (15-second heartbeats,
 tab-hidden time excluded). `sessionMs` is the current page session’s active time.
+`liveSession` is rewritten after every answer; it disappears when a lesson ends
+or is left. Counters and user snapshots update automatically — no sync button.

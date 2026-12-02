@@ -307,6 +307,24 @@
     document.addEventListener('keydown', onKey);
   }
 
+  function syncAnswer(session, state, exercise) {
+    if (!DS.sync || !DS.sync.answerSubmitted) return;
+    DS.sync.answerSubmitted({
+      lessonId: session.lessonId,
+      level: session.level,
+      tutorial: !!session.tutorial,
+      index: state.index,
+      total: session.exercises.length,
+      answered: state.answeredCount,
+      earnedPoints: state.earnedPoints,
+      score: state.score,
+      hearts: state.hearts,
+      answerState: state.answerState,
+      exerciseType: exercise.type,
+      startedAt: state.startedAt
+    });
+  }
+
   function updateCheckButton(root, exercise, state) {
     var button = root.querySelector('#check-btn');
     if (button) button.disabled = !DS.exercise.canSubmit(state, exercise);
@@ -512,6 +530,7 @@
         } else {
           DS.exercise.submit(state, session);
         }
+        syncAnswer(session, state, exercise);
         if (state.hearts <= 0) {
           DS.app.finishExercise();
         } else {
