@@ -183,8 +183,8 @@
     if (!highlight || !topPanel || !bottomPanel || !leftPanel || !rightPanel) return;
 
     // The card keeps the side chosen when the step opened and sizes itself to
-    // its content. Only the spotlight hole is allowed to scroll; the scrim
-    // panels around it swallow gestures.
+    // its content. The dimmed page remains manually scrollable; taps are
+    // blocked separately so scrolling cannot navigate the app.
     var navHeight = TOUR_NAV_HEIGHT;
     var placeTop = card.classList.contains('is-top');
     var cardHeight = card.offsetHeight || 220;
@@ -230,7 +230,8 @@
     if (!root || !step || !card) return;
     var rect = anchorRect(step);
     var placeTop = false;
-    if (rect) {
+    // Every step in the Lernmaterial section keeps its card at the bottom.
+    if (rect && step.tab !== 'MATERIAL') {
       var spaceTop = Math.max(0, rect.top - 16);
       var spaceBottom = Math.max(0, root.clientHeight - rect.bottom - TOUR_NAV_HEIGHT - 16);
       placeTop = spaceTop > spaceBottom;

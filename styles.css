@@ -858,8 +858,8 @@ b { font-weight: 700; }
   position: absolute;
   background: rgba(0, 0, 0, .62);
   z-index: 0;
-  /* Dimmed areas swallow gestures: only the spotlight cut-out scrolls. */
-  pointer-events: auto;
+  /* Gestures pass through to the page; taps are blocked separately. */
+  pointer-events: none;
 }
 .tour-scrim--full { inset: 0; }
 .tour-highlight {
@@ -878,8 +878,8 @@ b { font-weight: 700; }
   z-index: 3;
   background: #fff;
   border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 16px;
+  border-radius: 16px;
+  padding: 10px 14px 12px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, .22);
   pointer-events: auto;
 }
@@ -895,16 +895,21 @@ b { font-weight: 700; }
   font-size: 18px; font-weight: 700;
   padding: 0 0 0 8px;
 }
-.tour-card__title { font-size: 18px; font-weight: 900; color: var(--ink); margin-top: 8px; }
-.tour-card__body { font-size: 13px; line-height: 18px; color: rgba(60, 60, 60, .82); margin: 4px 0 12px; }
-.tour-card .btn-primary { min-height: 46px; }
+.tour-card__title { font-size: 17px; font-weight: 900; color: var(--ink); margin-top: 6px; }
+.tour-card__body { font-size: 12.5px; line-height: 17px; color: rgba(60, 60, 60, .82); margin: 3px 0 10px; }
+.tour-card .btn-primary {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 14px;
+  border-radius: 14px;
+}
 .tour-skip {
   display: block;
   width: 100%;
   border: 0; background: transparent;
   color: rgba(60, 60, 60, .6);
   font-size: 11px; font-weight: 700;
-  padding: 10px 0 4px;
+  padding: 8px 0 2px;
   text-align: center;
 }
 

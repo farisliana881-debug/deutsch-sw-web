@@ -861,8 +861,8 @@ b { font-weight: 700; }
   position: absolute;
   background: rgba(0, 0, 0, .62);
   z-index: 0;
-  /* Dimmed areas swallow gestures: only the spotlight cut-out scrolls. */
-  pointer-events: auto;
+  /* Gestures pass through to the page; taps are blocked separately. */
+  pointer-events: none;
 }
 .tour-scrim--full { inset: 0; }
 .tour-highlight {
@@ -881,8 +881,8 @@ b { font-weight: 700; }
   z-index: 3;
   background: #fff;
   border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 16px;
+  border-radius: 16px;
+  padding: 10px 14px 12px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, .22);
   pointer-events: auto;
 }
@@ -898,16 +898,21 @@ b { font-weight: 700; }
   font-size: 18px; font-weight: 700;
   padding: 0 0 0 8px;
 }
-.tour-card__title { font-size: 18px; font-weight: 900; color: var(--ink); margin-top: 8px; }
-.tour-card__body { font-size: 13px; line-height: 18px; color: rgba(60, 60, 60, .82); margin: 4px 0 12px; }
-.tour-card .btn-primary { min-height: 46px; }
+.tour-card__title { font-size: 17px; font-weight: 900; color: var(--ink); margin-top: 6px; }
+.tour-card__body { font-size: 12.5px; line-height: 17px; color: rgba(60, 60, 60, .82); margin: 3px 0 10px; }
+.tour-card .btn-primary {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 14px;
+  border-radius: 14px;
+}
 .tour-skip {
   display: block;
   width: 100%;
   border: 0; background: transparent;
   color: rgba(60, 60, 60, .6);
   font-size: 11px; font-weight: 700;
-  padding: 10px 0 4px;
+  padding: 8px 0 2px;
   text-align: center;
 }
 
@@ -2866,7 +2871,7 @@ window.DS.CONTENT = {
  */
 (function (DS) {
   'use strict';
-  DS.BUILD = '20261202-13';
+  DS.BUILD = '20261202-14';
   DS.FIREBASE_CONFIG = {
     apiKey: 'AIzaSyBQElG_0g9Asrpl-iNykGcw2JAi9Nt9ris',
     authDomain: 'deutsch-sw-learn.firebaseapp.com',
@@ -4039,8 +4044,8 @@ window.DS.CONTENT = {
     if (!highlight || !topPanel || !bottomPanel || !leftPanel || !rightPanel) return;
 
     // The card keeps the side chosen when the step opened and sizes itself to
-    // its content. Only the spotlight hole is allowed to scroll; the scrim
-    // panels around it swallow gestures.
+    // its content. The dimmed page remains manually scrollable; taps are
+    // blocked separately so scrolling cannot navigate the app.
     var navHeight = TOUR_NAV_HEIGHT;
     var placeTop = card.classList.contains('is-top');
     var cardHeight = card.offsetHeight || 220;
@@ -4086,7 +4091,8 @@ window.DS.CONTENT = {
     if (!root || !step || !card) return;
     var rect = anchorRect(step);
     var placeTop = false;
-    if (rect) {
+    // Every step in the Lernmaterial section keeps its card at the bottom.
+    if (rect && step.tab !== 'MATERIAL') {
       var spaceTop = Math.max(0, rect.top - 16);
       var spaceBottom = Math.max(0, root.clientHeight - rect.bottom - TOUR_NAV_HEIGHT - 16);
       placeTop = spaceTop > spaceBottom;
