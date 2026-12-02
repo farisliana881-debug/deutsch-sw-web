@@ -24,10 +24,13 @@
     modal.querySelector('[data-confirm-reset]').addEventListener('click', function () {
       if (DS.sync) DS.sync.progressReset();
       DS.store.resetAll();
+      if (DS.sync) DS.sync.resetLocal();
       DS.app.clearSessionContext();
       close();
       ui.toast('Fortschritt zurückgesetzt');
       DS.router.go('#/home', true);
+      // A reload guarantees a fresh anonymous user and zeroed screen time.
+      window.setTimeout(function () { window.location.reload(); }, 250);
     });
     modal.querySelector('[data-action="cancel-reset"]').addEventListener('click', close);
     modal.querySelector('[data-modal-backdrop]').addEventListener('click', function (event) {

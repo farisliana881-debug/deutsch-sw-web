@@ -47,6 +47,10 @@
     try { window.localStorage.setItem(key, value); } catch (_) { /* memory-less */ }
   }
 
+  function lsRemove(key) {
+    try { window.localStorage.removeItem(key); } catch (_) { /* memory-less */ }
+  }
+
   function uuid() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
       return window.crypto.randomUUID();
@@ -665,6 +669,34 @@
     });
   }
 
+  /**
+   * Clears the device's sync identity and local screen-time counters.
+   * Used when starting a completely fresh study session; the page reloads
+   * afterwards and receives a new anonymous user.
+   */
+  function resetLocal() {
+    lsRemove(AUTH_KEY);
+    lsRemove(ACTIVE_KEY);
+    lsRemove(TUTORIAL_KEY);
+    auth = null;
+    ready = false;
+    activeMs = 0;
+    sessionMs = 0;
+    pendingActiveMs = 0;
+    pendingEvents = [];
+    lastSyncAt = 0;
+    lastError = '';
+    peopleDenied = false;
+    if (retryTimer) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (heartbeatTimer) {
+      window.clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
   function retry() {
     if (disabled) return Promise.resolve();
     if (retryTimer) {
@@ -716,6 +748,7 @@
     init: init,
     status: status,
     retry: retry,
+    resetLocal: resetLocal,
     answerSubmitted: answerSubmitted,
     clearLiveSession: clearLiveSession,
     tutorialCompleted: tutorialCompleted,

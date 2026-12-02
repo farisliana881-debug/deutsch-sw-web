@@ -210,6 +210,29 @@ The Firebase CLI must be logged in (`npx firebase-tools login`). Output goes to
 These files are local only and are never part of `web/` or the deployed site.
 They contain nicknames and group names, so treat them as study data.
 
+## Start a fresh study session
+
+The reset tool deletes **only the web study documents**, never the Android
+`lessons` or `users` collections:
+
+```powershell
+# See what would be cleared and write a JSON backup first
+node tools/reset_firestore_data.js --archive
+
+# Delete webUsers, webPeople, webUsage, webStats and webGroups documents
+node tools/reset_firestore_data.js --archive --confirm
+```
+
+Firestore collections are implicit: once all their documents are gone they
+disappear from the console until the next app writes a new document. The rules,
+database and app configuration are untouched.
+
+**Also reset each test device** (Options → Fortschritt zurücksetzen, or use a
+fresh browser profile). Otherwise the phone’s old local progress and screen-time
+counter will be re-uploaded on its next sync. The reset now also clears the
+device’s sync identity and active-time counter, then reloads with a new
+anonymous user.
+
 ## Tutorial
 
 - The Home screen shows the permanent **Tutorial** card and a first-run offer.

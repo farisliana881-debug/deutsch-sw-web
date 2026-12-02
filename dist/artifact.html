@@ -2838,7 +2838,7 @@ window.DS.CONTENT = {
  */
 (function (DS) {
   'use strict';
-  DS.BUILD = '20261202-9';
+  DS.BUILD = '20261202-10';
   DS.FIREBASE_CONFIG = {
     apiKey: 'AIzaSyBQElG_0g9Asrpl-iNykGcw2JAi9Nt9ris',
     authDomain: 'deutsch-sw-learn.firebaseapp.com',
@@ -2901,6 +2901,10 @@ window.DS.CONTENT = {
 
   function lsSet(key, value) {
     try { window.localStorage.setItem(key, value); } catch (_) { /* memory-less */ }
+  }
+
+  function lsRemove(key) {
+    try { window.localStorage.removeItem(key); } catch (_) { /* memory-less */ }
   }
 
   function uuid() {
@@ -3521,6 +3525,34 @@ window.DS.CONTENT = {
     });
   }
 
+  /**
+   * Clears the device's sync identity and local screen-time counters.
+   * Used when starting a completely fresh study session; the page reloads
+   * afterwards and receives a new anonymous user.
+   */
+  function resetLocal() {
+    lsRemove(AUTH_KEY);
+    lsRemove(ACTIVE_KEY);
+    lsRemove(TUTORIAL_KEY);
+    auth = null;
+    ready = false;
+    activeMs = 0;
+    sessionMs = 0;
+    pendingActiveMs = 0;
+    pendingEvents = [];
+    lastSyncAt = 0;
+    lastError = '';
+    peopleDenied = false;
+    if (retryTimer) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (heartbeatTimer) {
+      window.clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
   function retry() {
     if (disabled) return Promise.resolve();
     if (retryTimer) {
@@ -3572,6 +3604,7 @@ window.DS.CONTENT = {
     init: init,
     status: status,
     retry: retry,
+    resetLocal: resetLocal,
     answerSubmitted: answerSubmitted,
     clearLiveSession: clearLiveSession,
     tutorialCompleted: tutorialCompleted,
@@ -5533,10 +5566,13 @@ window.DS.CONTENT = {
     modal.querySelector('[data-confirm-reset]').addEventListener('click', function () {
       if (DS.sync) DS.sync.progressReset();
       DS.store.resetAll();
+      if (DS.sync) DS.sync.resetLocal();
       DS.app.clearSessionContext();
       close();
       ui.toast('Fortschritt zurückgesetzt');
       DS.router.go('#/home', true);
+      // A reload guarantees a fresh anonymous user and zeroed screen time.
+      window.setTimeout(function () { window.location.reload(); }, 250);
     });
     modal.querySelector('[data-action="cancel-reset"]').addEventListener('click', close);
     modal.querySelector('[data-modal-backdrop]').addEventListener('click', function (event) {
